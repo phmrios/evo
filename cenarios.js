@@ -12,6 +12,9 @@
  *   Grupo    { id, rotulo, opcoes[] (botões, escolhe 1), caixas[] (marcar vários),
  *              vazio (texto quando nenhuma caixa marcada), prefixo, juntar }
  *   Opção    { id, rotulo, frase, padrao, sintoma, gravidade, campos{ nome: {tipo, rotulo, unidade} } }
+ *   Campo    tipo: 'texto' | 'numero' | 'data' | 'diaDe' (calculado a partir de uma data) |
+ *            'lista' (várias entradas, cada uma com sua frase e seus campos);
+ *            opcional: true -> vazio não aparece no texto; "antes" é escrito antes do valor
  *   Regra    { id, ativa, se{tipo, item, grupo, opcao}, entao{tipo, item, grupo, opcao} }
  */
 (function (global) {
@@ -30,7 +33,10 @@
   var SG = { sintoma: true, gravidade: true };
   function num(rotulo, unidade) { return { tipo: 'numero', rotulo: rotulo, unidade: unidade || '' }; }
   function txt(rotulo, unidade) { return { tipo: 'texto', rotulo: rotulo, unidade: unidade || '' }; }
+  function data(rotulo) { return { tipo: 'data', rotulo: rotulo, unidade: '' }; }
+  function opc(rotulo, antes) { return { tipo: 'texto', rotulo: rotulo, unidade: '', opcional: true, antes: antes }; }
   function campos(c) { return { campos: c }; }
+  var ASPECTO = function () { return opc('Aspecto', ', de aspecto '); };
 
   function simples(id, rotulo, opcoes, extra) {
     return Object.assign({
@@ -104,7 +110,7 @@
     return {
       id: 'gi', rotulo: 'Náuseas/vômitos', vazio: vazio, caixas: [
         O('nauseas', 'Com náuseas', 'com náuseas', S),
-        O('vomitos', 'Com vômitos', 'com [vomitos] episódio(s) de vômito', mix(S, campos({ vomitos: num('Episódios') })))
+        O('vomitos', 'Com vômitos', 'com [vomitos] episódio(s) de vômito[aspecto]', mix(S, campos({ vomitos: num('Episódios'), aspecto: ASPECTO() })))
       ]
     };
   }
@@ -126,7 +132,16 @@
       ] },
       { id: 'atb', rotulo: 'ATB', opcoes: [
         O('sem', 'Sem ATB', 'sem uso de ATB', P),
-        O('com', 'Em uso', 'em uso de [atb] (D[dia])', campos({ atb: txt('Antibiótico'), dia: num('Dia') }))
+        O('com', 'Em uso', 'em uso de [atbs]', campos({ atbs: {
+          tipo: 'lista', rotulo: 'Antibiótico', novo: '+ Antibiótico',
+          frase: '[atb] (D[dia]/[duracao], início em [inicio])',
+          campos: {
+            atb: txt('Antibiótico'),
+            inicio: data('Início'),
+            duracao: num('Tempo', 'dias'),
+            dia: { tipo: 'diaDe', de: 'inicio' }
+          }
+        } }))
       ] }
     ], { sep: ', ' });
   }
@@ -209,12 +224,18 @@
           O('svd', 'Por SVD', 'diurese por SVD, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
           O('oliguria', 'Oligúria', 'oligúria, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
           O('disuria', 'Disúria', 'diurese presente, com disúria', S)
+        ], caixas: [
+          O('fralda', 'Em fralda', 'em fralda')
         ] },
         { id: 'dejecoes', rotulo: 'Dejeções', opcoes: [
-          O('presentes', 'Presentes', 'dejeções ditas presentes e sem alterações', P),
+          O('presentes', 'Presentes', 'dejeções ditas presentes e sem alterações[aspecto]', mix(P, campos({ aspecto: ASPECTO() }))),
           O('ausentes', 'Ausentes', 'dejeções ausentes há [dias] dias', campos({ dias: num('Dias') })),
-          O('diarreia', 'Diarreia', 'dejeções diarreicas, [episodios] episódios/24h', mix(S, campos({ episodios: num('Episódios', '/24h') }))),
-          O('melena', 'Melena', 'dejeções com melena', SG)
+          O('diarreia', 'Diarreia', 'dejeções diarreicas, [episodios] episódios/24h[aspecto]', mix(S, campos({ episodios: num('Episódios', '/24h'), aspecto: ASPECTO() }))),
+          O('melena', 'Melena', 'dejeções com melena[aspecto]', mix(SG, campos({ aspecto: ASPECTO() }))),
+          O('hematoquezia', 'Hematoquezia', 'dejeções com hematoquezia[aspecto]', mix(SG, campos({ aspecto: ASPECTO() }))),
+          O('constipacao', 'Constipação', 'constipação intestinal', S)
+        ], caixas: [
+          O('fralda', 'Em fralda', 'em fralda')
         ] }
       ], { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes e sem alterações.' }),
       deambulacao(),
@@ -422,7 +443,7 @@
       simples('nauseas', 'Náuseas', [
         O('sem', 'Sem náuseas', 'Sem náuseas.', P),
         O('com', 'Com náuseas', 'Com náuseas.', S),
-        O('vomitos', 'Náuseas e vômitos', 'Com náuseas e vômitos.', S)
+        O('vomitos', 'Náuseas e vômitos', 'Com náuseas e vômitos[aspecto].', mix(S, campos({ aspecto: ASPECTO() })))
       ]),
       simples('vas', 'Secreção/ruídos de VAS', [
         O('sem', 'Sem ruídos', 'Sem ruídos de vias aéreas superiores.', P),
@@ -433,11 +454,24 @@
         O('sem', 'Sem aceitação', 'Sem aceitação de dieta.'),
         O('sne', 'SNE', 'Em dieta por SNE a [vazao] mL/h.', campos({ vazao: num('Vazão', 'mL/h') }))
       ]),
-      simples('diur', 'Diurese e dejeções', [
-        O('presentes', 'Presentes', 'Diurese e dejeções ditas presentes.', P),
-        O('dejausentes', 'Dejeções ausentes', 'Diurese presente, dejeções ausentes há [dias] dias.', campos({ dias: num('Dias') })),
-        O('oliguria', 'Oligúria', 'Oligúria.')
-      ]),
+      composto('diur', 'Diurese e dejeções', [
+        { id: 'diurese', rotulo: 'Diurese', opcoes: [
+          O('presente', 'Presente', 'diurese presente', P),
+          O('oliguria', 'Oligúria', 'oligúria')
+        ], caixas: [
+          O('fralda', 'Em fralda', 'em fralda')
+        ] },
+        { id: 'dejecoes', rotulo: 'Dejeções', opcoes: [
+          O('presentes', 'Presentes', 'dejeções presentes[aspecto]', mix(P, campos({ aspecto: ASPECTO() }))),
+          O('ausentes', 'Ausentes', 'dejeções ausentes há [dias] dias', campos({ dias: num('Dias') })),
+          O('diarreia', 'Diarreia', 'dejeções diarreicas, [episodios] episódios/24h[aspecto]', mix(S, campos({ episodios: num('Episódios', '/24h'), aspecto: ASPECTO() }))),
+          O('melena', 'Melena', 'dejeções com melena[aspecto]', mix(SG, campos({ aspecto: ASPECTO() }))),
+          O('hematoquezia', 'Hematoquezia', 'dejeções com hematoquezia[aspecto]', mix(SG, campos({ aspecto: ASPECTO() }))),
+          O('constipacao', 'Constipação', 'constipação intestinal', S)
+        ], caixas: [
+          O('fralda', 'Em fralda', 'em fralda')
+        ] }
+      ], { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes.' }),
       simples('delirium', 'Delirium/agitação', [
         O('sem', 'Sem delirium', 'Sem sinais de delirium.', P),
         O('hipoativo', 'Hipoativo', 'Com sinais de delirium hipoativo.', S),

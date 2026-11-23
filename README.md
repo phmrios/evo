@@ -13,6 +13,15 @@ Site estático (HTML + CSS + JS, sem dependências) que monta o parágrafo de ev
 | `app.js` | Interface e modo de edição temporária |
 | `tests/motor.test.js` | Testes dos critérios de aceite do motor: `node tests/motor.test.js` |
 
+## Tipos de campo nas frases
+
+Além de texto e número, uma opção pode ter campos:
+
+- `data`: seletor de data; sai no texto como `DD/MM`.
+- `diaDe`: calculado (dia de tratamento a partir de uma data, D1 = dia do início).
+- `lista`: várias entradas, cada uma com sua frase (ex.: um antibiótico por linha, com início e tempo próprios).
+- `opcional: true`: se ficar vazio, some do texto em vez de virar `__` (ex.: aspecto de vômitos e dejeções).
+
 ## Usar
 
 - Local: abra `index.html` no Chrome ou no Edge.

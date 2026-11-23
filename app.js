@@ -160,21 +160,69 @@
   });
 
   // ---------- cartões dos itens ----------
+  /* Um campo de digitação. "attrs" leva data-acao e a chave do valor. */
+  function htmlInput(id, meta, nome, valor, attrs) {
+    var numero = meta.tipo === 'numero', data = meta.tipo === 'data';
+    return '<label class="campo' + (numero ? ' num' : '') + (data ? ' data' : '') + '" for="' + id + '">' +
+      '<span class="campo-rot">' + esc(meta.rotulo || nome) + '</span>' +
+      '<input id="' + id + '" type="' + (data ? 'date' : 'text') + '" autocomplete="off" spellcheck="' + (numero || data ? 'false' : 'true') + '"' +
+      (numero ? ' inputmode="decimal"' : '') +
+      (meta.opcional ? ' placeholder="opcional"' : '') +
+      ' ' + attrs + ' value="' + esc(valor || '') + '">' +
+      (meta.unidade ? '<span class="campo-un">' + esc(meta.unidade) + '</span>' : '') +
+      '</label>';
+  }
+
+  function listaDe(st, chave) {
+    st.listas = st.listas || {};
+    if (!st.listas[chave] || !st.listas[chave].length) st.listas[chave] = [{}];
+    return st.listas[chave];
+  }
+
+  /* Campo do tipo lista: uma linha por entrada (ex.: um antibiótico por linha). */
+  function htmlLista(item, chave, meta, st) {
+    var ents = listaDe(st, chave);
+    // ordem da tela = ordem em meta.campos (ex.: antibiótico, início, tempo)
+    var naFrase = M.camposDaFrase(meta.frase);
+    var subs = Object.keys(meta.campos || {}).filter(function (n) { return naFrase.indexOf(n) >= 0; })
+      .concat(naFrase.filter(function (n) { return !(meta.campos || {})[n]; })).filter(function (n) {
+      return ((meta.campos || {})[n] || {}).tipo !== 'diaDe';
+    });
+    var base = 'data-item="' + esc(item.id) + '" data-chave="' + esc(chave) + '"';
+    var h = '<div class="lista">';
+    ents.forEach(function (e, k) {
+      h += '<div class="lista-ent"><span class="lista-n">' + (k + 1) + '</span>';
+      subs.forEach(function (sub) {
+        var m = (meta.campos || {})[sub] || {};
+        var id = 'c-' + idSeguro(item.id + '-' + chave + '-' + k + '-' + sub);
+        h += htmlInput(id, m, sub, e[sub], 'data-acao="lcampo" ' + base + ' data-k="' + k + '" data-sub="' + esc(sub) + '"');
+      });
+      Object.keys(meta.campos || {}).forEach(function (n) {
+        var c = meta.campos[n];
+        var dia = c.tipo === 'diaDe' ? M.diaDesde(e[c.de]) : '';
+        if (dia) h += '<span class="lista-dia" title="Dia de tratamento hoje">D' + esc(dia) + '</span>';
+      });
+      if (ents.length > 1) {
+        h += '<button type="button" class="mini perigo" id="lr-' + idSeguro(item.id + '-' + chave + '-' + k) + '" data-acao="lremover" ' + base +
+          ' data-k="' + k + '" aria-label="Remover ' + esc((meta.rotulo || 'entrada') + ' ' + (k + 1)) + '">Remover</button>';
+      }
+      h += '</div>';
+    });
+    h += '<button type="button" class="mini" id="la-' + idSeguro(item.id + '-' + chave) + '" data-acao="ladd" ' + base + '>' +
+      esc(meta.novo || '+ Adicionar') + '</button>';
+    return h + '</div>';
+  }
+
   function htmlCampos(item, g, op, st) {
     var nomes = M.camposDaFrase(op.frase);
     return nomes.map(function (nome) {
       var meta = (op.campos && op.campos[nome]) || {};
       var chave = g.id + '.' + op.id + '.' + nome;
+      if (meta.tipo === 'diaDe') return '';
+      if (meta.tipo === 'lista') return htmlLista(item, chave, meta, st);
       var id = 'c-' + idSeguro(item.id + '-' + chave);
-      var numero = meta.tipo === 'numero';
-      return '<label class="campo' + (numero ? ' num' : '') + '" for="' + id + '">' +
-        '<span class="campo-rot">' + esc(meta.rotulo || nome) + '</span>' +
-        '<input id="' + id + '" type="text" autocomplete="off" spellcheck="' + (numero ? 'false' : 'true') + '"' +
-        (numero ? ' inputmode="decimal"' : '') +
-        ' data-acao="campo" data-item="' + esc(item.id) + '" data-chave="' + esc(chave) + '"' +
-        ' value="' + esc(st.campos[chave] || '') + '">' +
-        (meta.unidade ? '<span class="campo-un">' + esc(meta.unidade) + '</span>' : '') +
-        '</label>';
+      return htmlInput(id, meta, nome, st.campos[chave],
+        'data-acao="campo" data-item="' + esc(item.id) + '" data-chave="' + esc(chave) + '"');
     }).join('');
   }
 
@@ -271,6 +319,17 @@
       st.livre = null;
     } else if (acao === 'normal') {
       delete app.estado[itemId];
+    } else if (acao === 'ladd' || acao === 'lremover') {
+      var ents = listaDe(st, b.getAttribute('data-chave'));
+      if (acao === 'ladd') ents.push({});
+      else ents.splice(+b.getAttribute('data-k'), 1);
+      atualizar();
+      renderItens();
+      if (acao === 'ladd') {
+        var novo = el.itens.querySelector('[data-acao="lcampo"][data-chave="' + b.getAttribute('data-chave') + '"][data-k="' + (ents.length - 1) + '"]');
+        if (novo) novo.focus();
+      }
+      return;
     } else if (acao === 'livre') {
       if (st.livre === null) {
         var item = M.acharItem(modelo(), itemId);
@@ -298,6 +357,8 @@
       st.marc[g][t.getAttribute('data-opcao')] = t.checked;
     } else if (acao === 'omitir') {
       est(itemId).omitido = t.checked;
+    } else if (acao === 'lcampo' && t.type === 'date') {
+      // atualiza o "D" calculado ao lado da data
     } else {
       return;
     }
@@ -310,6 +371,9 @@
     var acao = t.getAttribute('data-acao');
     if (acao === 'campo') {
       est(t.getAttribute('data-item')).campos[t.getAttribute('data-chave')] = t.value;
+    } else if (acao === 'lcampo') {
+      var ent = listaDe(est(t.getAttribute('data-item')), t.getAttribute('data-chave'))[+t.getAttribute('data-k')];
+      if (ent) ent[t.getAttribute('data-sub')] = t.value;
     } else if (acao === 'textolivre') {
       est(t.getAttribute('data-item')).livre = t.value;
     } else {
