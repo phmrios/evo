@@ -8,7 +8,7 @@ Site estático (HTML + CSS + JS, sem dependências) que monta o parágrafo de ev
 | --- | --- |
 | `index.html` | Página |
 | `styles.css` | Estilos (só fontes do sistema) |
-| `cenarios.js` | Os 5 cenários padrão: itens, frases e regras. **Para mudar textos de forma permanente, edite aqui.** |
+| `cenarios.js` | Os 6 cenários padrão: itens, frases e regras. **Para mudar textos de forma permanente, edite aqui.** |
 | `motor.js` | Motor de texto: regras, concordância `{o\|a}`, campos `[nome]`, pontuação e conversão para ISO-8859-1 |
 | `app.js` | Interface e modo de edição temporária |
 | `tests/motor.test.js` | Testes dos critérios de aceite do motor: `node tests/motor.test.js` |
@@ -19,7 +19,7 @@ Além de texto e número, uma opção pode ter campos:
 
 - `data`: seletor de data; sai no texto como `DD/MM`.
 - `diaDe`: calculado (dia de tratamento a partir de uma data, D1 = dia do início).
-- `lista`: várias entradas, cada uma com sua frase (ex.: um antibiótico por linha, com início e tempo próprios).
+- `lista`: várias entradas, cada uma com sua frase (ex.: um antibiótico por linha, cada um com seu dia de tratamento, D5, D6...).
 - `opcional: true`: se ficar vazio, some do texto em vez de virar `__` (ex.: aspecto de vômitos e dejeções).
 
 ## Usar
