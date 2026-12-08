@@ -134,7 +134,7 @@ t('sala de emergência', () => {
   const em = () => JSON.parse(JSON.stringify(CENARIOS.find(c => c.id === 'emergencia')));
   const x = M.gerar(em(), {}, 'M').texto;
   assert(x.startsWith('Encontro paciente em sala de emergência, em monitorização multiparamétrica contínua, desacompanhado. Evolui'), x);
-  assert(x.includes('Evolui clínica e hemodinamicamente estável. Sem intercorrências desde a admissão. Em dieta zero.'), x);
+  assert(x.includes('Evolui clínica e hemodinamicamente estável. Sem intercorrências desde a última avaliação. Em dieta zero.'), x);
   assert(x.includes('Aguarda vaga em UTI. Nega queixas.'), x);
 });
 t('acompanhante na frase do local', () => {
@@ -179,13 +179,13 @@ t('evolução sem itens que estão no exame físico', () => {
 });
 const ex = () => JSON.parse(JSON.stringify(EXAME));
 const EXAME_PADRAO = [
-  'GERAL: BEG, LOTE, contactuante, colaborativo, corado, hidratado, acianótico, anictérico, afebril, eupneico em AA, sem sinais de desconforto respiratório, sem queixas álgicas no momento.',
-  'NEURO: Glasgow 15 (AO4, RV5, RM6), PIFR, fala preservada, FM 5/5 em MMSS e MMII, sensibilidade preservada, sem déficits focais ou sinais meníngeos.',
-  'AR: Tórax simétrico, sem lesões ou deformidades. MV+ bilateralmente, sem RA. Expansibilidade torácica preservada e simétrica. Sem tiragens ou uso de musculatura acessória.',
-  'ACV: RCR em 2T, BNF, sem sopros ou atritos. TEC < 3 s. Pulsos periféricos palpáveis, simétricos e cheios.',
-  'ABD: Plano, RHA+, flácido, indolor à palpação superficial e profunda, sem VMG, massas palpáveis ou sinais de IP. DB negativa. Murphy e Giordano negativos.',
-  'EXT: MMSS sem edema, lesões ou deformidades, mobilidade preservada, pulsos palpáveis e simétricos. MMII sem edema, panturrilhas livres, sem empastamento ou dor à palpação, pulsos pediosos e tibiais posteriores palpáveis e simétricos, mobilidade preservada. Boa perfusão periférica, sem cianose distal ou alterações tróficas.',
-  'PELE E FÂNEROS: Pele íntegra, normocorada, normotérmica, hidratada, sem lesões aparentes, petéquias, equimoses ou sangramentos ativos.'
+  '- GERAL: BEG, LOTE, contactuante, colaborativo, corado, hidratado, acianótico, anictérico, afebril, eupneico em AA, sem sinais de desconforto respiratório, sem queixas álgicas no momento.',
+  '- NEURO: Glasgow 15 (AO4, RV5, RM6), PIFR, fala preservada, FM 5/5 em MMSS e MMII, sensibilidade preservada, sem déficits focais ou sinais meníngeos.',
+  '- AR: Tórax simétrico, sem lesões ou deformidades. MV+ bilateralmente, sem RA. Expansibilidade torácica preservada e simétrica. Sem tiragens ou uso de musculatura acessória.',
+  '- ACV: RCR em 2T, BNF, sem sopros ou atritos. TEC < 3 s. Pulsos periféricos palpáveis, simétricos e cheios.',
+  '- ABD: Plano, RHA+, flácido, indolor à palpação superficial e profunda, sem VMG, massas palpáveis ou sinais de IP. DB negativa. Murphy e Giordano negativos.',
+  '- EXT: MMSS sem edema, lesões ou deformidades, mobilidade preservada, pulsos palpáveis e simétricos. MMII sem edema, panturrilhas livres, sem empastamento ou dor à palpação, pulsos pediosos e tibiais posteriores palpáveis e simétricos, mobilidade preservada. Boa perfusão periférica, sem cianose distal ou alterações tróficas.',
+  '- PELE E FÂNEROS: Pele íntegra, normocorada, normotérmica, hidratada, sem lesões aparentes, petéquias, equimoses ou sangramentos ativos.'
 ].join('\n');
 t('exame físico: texto padrão (SSVV vazio some; CABEÇA, PESCOÇO e GU omitidos)', () => {
   const x = M.gerar(ex(), {}, 'M').texto;
@@ -195,13 +195,13 @@ t('exame físico: texto padrão (SSVV vazio some; CABEÇA, PESCOÇO e GU omitido
 t('exame físico: SSVV some o que está vazio; SpO2 mantém valor ao trocar suporte', () => {
   const e = { ssvv: st() };
   Object.assign(e.ssvv.campos, { 'sv1.v.pa': '120x80', 'sv1.v.fr': '18', 'spo2.spo2': '95', 'sv2.v.hgt': '110' });
-  assert(M.gerar(ex(), e, 'M').texto.startsWith('SSVV: PA 120x80 mmHg | FR 18 irpm | SpO2 95% em AA | HGT 110 mg/dL.\nGERAL:'));
+  assert(M.gerar(ex(), e, 'M').texto.startsWith('- SSVV: PA 120x80 mmHg | FR 18 irpm | SpO2 95% em AA | HGT 110 mg/dL.\n- GERAL:'));
   e.ssvv.sel.spo2 = 'cn'; e.ssvv.campos['spo2.cn.o2'] = '2';
   assert(M.gerar(ex(), e, 'M').texto.includes('| SpO2 95% em CN a 2 L/min |'));
   const v = { ssvv: st() }; v.ssvv.campos['sv1.v.fc'] = '90';
-  assert(M.gerar(ex(), v, 'M').texto.startsWith('SSVV: FC 90 bpm.\n'));
+  assert(M.gerar(ex(), v, 'M').texto.startsWith('- SSVV: FC 90 bpm.\n'));
   v.ssvv.marc.mais = { pam: true, peso: true }; v.ssvv.campos['mais.pam.pam'] = '93'; v.ssvv.campos['mais.peso.peso'] = '70';
-  assert(M.gerar(ex(), v, 'M').texto.startsWith('SSVV: FC 90 bpm | PAM 93 mmHg | Peso 70 kg.\n'));
+  assert(M.gerar(ex(), v, 'M').texto.startsWith('- SSVV: FC 90 bpm | PAM 93 mmHg | Peso 70 kg.\n'));
 });
 t('exame físico: sexo, Glasgow somado, GU/CABEÇA e omitir', () => {
   const e = { geral: st(), gu: st(), abd: st() };
@@ -212,8 +212,8 @@ t('exame físico: sexo, Glasgow somado, GU/CABEÇA e omitir', () => {
   const g = { neuro: st(), cabeca: st() }; g.neuro.sel.glasgow = 'alt'; g.cabeca.omitido = false;
   Object.assign(g.neuro.campos, { 'glasgow.alt.ao': '3', 'glasgow.alt.rv': '4', 'glasgow.alt.rm': '6' });
   const y = M.gerar(ex(), g, 'M').texto;
-  assert(y.includes('NEURO: Glasgow 13 (AO3, RV4, RM6), PIFR'), y); assert(y.includes('\nCABEÇA: Normocéfalo'));
-  assert(x.includes('\nGU: Genitália externa sem alterações à inspeção. Sem dor à palpação suprapúbica ou globo vesical.\n'));
+  assert(y.includes('- NEURO: Glasgow 13 (AO3, RV4, RM6), PIFR'), y); assert(y.includes('\n- CABEÇA: Normocéfalo'));
+  assert(x.includes('\n- GU: Genitália externa sem alterações à inspeção. Sem dor à palpação suprapúbica ou globo vesical.\n'));
   assert(x.includes('Murphy positivo, Giordano negativo.'));
   const o = { neuro: st() }; o.neuro.omitido = true;
   assert(!M.gerar(ex(), o, 'M').texto.includes('NEURO'));
@@ -228,8 +228,8 @@ t('exame físico: dispositivos (vários, colunas opcionais, concordância)', () 
     { disp: 'cvc', qual: 'duplo lúmen', insercao: '2026-12-01', func: 'nfunc' }
   ];
   const x = M.gerar(ex(), e, 'M').texto;
-  assert(x.endsWith('\nDISPOSITIVOS: AVP em MSE, inserido em 05/12, sem sinais flogísticos, pérvio e funcionante; AVP em MSD; SVD, débito 800 mL/24h de aspecto citrino; SNE, pérvia e funcionante; CVC duplo lúmen, inserido em 01/12, não funcionante.'), x);
+  assert(x.endsWith('\n- DISPOSITIVOS: AVP em MSE, inserido em 05/12, sem sinais flogísticos, pérvio e funcionante; AVP em MSD; SVD, débito 800 mL/24h de aspecto citrino; SNE, pérvia e funcionante; CVC duplo lúmen, inserido em 01/12, não funcionante.'), x);
   const s = { disp: st() }; s.disp.sel.g = 'sem';
-  assert(M.gerar(ex(), s, 'M').texto.endsWith('\nDISPOSITIVOS: Sem dispositivos invasivos.'));
+  assert(M.gerar(ex(), s, 'M').texto.endsWith('\n- DISPOSITIVOS: Sem dispositivos invasivos.'));
 });
 console.log(`\n${ok} testes passaram`);

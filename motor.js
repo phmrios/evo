@@ -466,15 +466,15 @@
     return { texto: texto, html: html, efetivo: r.efetivo, ocultos: r.ocultos, trocados: r.trocados, partes: partes };
   }
 
-  /* Modelo com "linhas" (exame físico): uma linha por item, "TÍTULO: texto". */
+  /* Modelo com "linhas" (exame físico): uma linha por item, "- TÍTULO: texto". */
   function gerarLinhas(partes, r) {
     var texto = partes.map(function (p) {
-      return limpa(iso(((p.titulo ? p.titulo + ': ' : '') + p.texto).split(MARCA).join('__')));
+      return limpa(iso(('- ' + (p.titulo ? p.titulo + ': ' : '') + p.texto).split(MARCA).join('__')));
     }).join('\n');
     var html = partes.map(function (p) {
       var h = escHtml(p.texto).split(MARCA).join('<span class="vazio">__</span>');
       h = p.alterado ? '<mark class="alt">' + h + '</mark>' : '<span>' + h + '</span>';
-      return '<div class="linha">' + (p.titulo ? escHtml(p.titulo) + ': ' : '') + h + '</div>';
+      return '<div class="linha">- ' + (p.titulo ? escHtml(p.titulo) + ': ' : '') + h + '</div>';
     }).join('');
     return { texto: texto, html: html, efetivo: r.efetivo, ocultos: r.ocultos, trocados: r.trocados, partes: partes };
   }

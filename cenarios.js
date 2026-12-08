@@ -350,7 +350,7 @@
       ]),
       acompanhante(),
       hemodinamica(),
-      intercorrencias('desde a admissão'),
+      intercorrencias('desde a última avaliação'),
       avaliacao(),
       composto('dieta', 'Dieta', [
         { id: 'tipo', rotulo: 'Dieta', opcoes: [
@@ -388,7 +388,7 @@
       ]),
       acompanhante(true),
       hemodinamica(),
-      intercorrencias('desde a admissão'),
+      intercorrencias('desde a última avaliação'),
       avaliacao(),
       simples('dieta', 'Dieta', [
         O('zero', 'Dieta zero', 'Em dieta zero.', P),
