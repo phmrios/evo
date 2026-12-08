@@ -509,6 +509,7 @@
         O('nexclusivos', 'Paliativos', 'Encontro paciente em leito de enfermaria, em cuidados paliativos.')
       ]),
       acompanhante(),
+      respiratorio(),
       simples('conforto', 'Conforto', [
         O('confortavel', 'Confortável', 'Confortável no leito.', P),
         O('desconfortavel', 'Desconfortável', 'Desconfortável no leito.', S),

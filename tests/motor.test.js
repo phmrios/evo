@@ -43,7 +43,7 @@ t('sem item Gravidade; deambulação e antibióticos vêm omitidos', () => {
 t('respiratório logo após a hemodinâmica', () => {
   for (const c of CENARIOS) {
     const ids = c.itens.map(i => i.id);
-    if (c.id === 'paliativo') { assert(!ids.includes('resp')); continue; }
+    if (c.id === 'paliativo') { assert.strictEqual(ids[ids.indexOf('acomp') + 1], 'resp'); continue; }
     assert.strictEqual(ids[ids.indexOf('hemo') + 1], 'resp', c.id);
   }
   const e = { resp: st() }; e.resp.sel.padrao = 'dispneico'; e.resp.sel.suporte = 'cn'; e.resp.campos['suporte.cn.o2'] = '2';
@@ -262,10 +262,10 @@ t('exame físico: ACV antes de AR; caixas de EXT e AR só entram se marcadas', (
   const ids = EXAME.itens.map(i => i.id); assert(ids.indexOf('acv') < ids.indexOf('ar'));
   const e = { ext: st(), ar: st(), pele: st() };
   e.ext.marc.mmss = { semedema: true, mobpres: true }; e.ext.marc.ii_mais = { pulsos: true }; e.ext.marc.perif_mais = { semcian: true };
-  e.ar.marc.torax = { sim: true, semles: true }; e.ar.sel.suporte = 'cn'; e.ar.campos['suporte.cn.o2'] = '3';
+  e.ar.marc.torax = { sim: true, semles: true, outro: true }; e.ar.campos['torax.outro.desc'] = 'cicatriz de esternotomia'; e.ar.sel.suporte = 'cn'; e.ar.campos['suporte.cn.o2'] = '3';
   const x = M.gerar(ex(), e, 'M').texto;
   assert(x.includes('- EXT: MMSS sem edema, mobilidade preservada. MMII sem edema, panturrilhas livres, sem empastamento ou dor à palpação, pulsos pediosos e tibiais posteriores palpáveis e simétricos. Boa perfusão periférica, sem cianose distal.'), x);
-  assert(x.includes('- AR: Em uso de CN a 3 L/min, sem sinais de desconforto respiratório. Tórax simétrico, sem lesões ou deformidades. MV+'), x);
+  assert(x.includes('- AR: Em uso de CN a 3 L/min, sem sinais de desconforto respiratório. Tórax simétrico, sem lesões ou deformidades, cicatriz de esternotomia. MV+'), x);
   assert(x.includes('\n- PELE E FÂNEROS: Pele íntegra'), x);
 });
 console.log(`\n${ok} testes passaram`);

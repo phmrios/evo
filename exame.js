@@ -246,11 +246,13 @@
       O('sem', 'Sem desconforto', 'sem sinais de desconforto respiratório', P),
       O('com', 'Com desconforto', 'com sinais de desconforto respiratório')
     ]),
-    // só entram se marcados; lesões descritas vão no texto livre
+    // só entram se marcados
     { id: 'torax', rotulo: 'Tórax', juntar: ', ', caixas: [
       O('sim', 'Simétrico', 'tórax simétrico'),
       O('assim', 'Assimétrico', 'tórax assimétrico'),
-      O('semles', 'Sem lesões', 'sem lesões ou deformidades')
+      O('semles', 'Sem lesões', 'sem lesões ou deformidades'),
+      O('lesoes', 'Com lesões', 'com [desc]', campos({ desc: txt('Lesão/deformidade') })),
+      O('outro', 'Outro', '[desc]', campos({ desc: txt('Achado') }))
     ] },
     G('mv', 'MV', [
       O('mv', 'MV+ bilateral', 'MV+ bilateralmente', P),
