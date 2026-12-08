@@ -99,6 +99,10 @@
    *   escolha (opcoes[])    -> botões dentro de uma lista; guarda o id, sai a frase da opção
    *   sugestoes: [...]      -> texto com sugestões prontas (a tela mostra uma lista ao digitar)
    *   soma (de: [campos])   -> calculado: soma dos campos (ex.: Glasgow = AO + RV + RM)
+   *   juntar (de: [a, b], sep) -> calculado: valores lado a lado (ex.: PA = PAS "x" PAD); um vazio vira "__"
+   *   pam (de: [pas, pad], manual {grupo, opcao, campo}) -> calculado: (PAS + 2 x PAD) / 3, arredondada;
+   *                            se a caixa "manual" estiver marcada, usa o valor digitado nela
+   *   soTela: true          -> o campo aparece na tela, mas não sai no texto (ex.: PAM manual)
    *   comum: true           -> o valor é do grupo, não da opção (não se perde ao trocar de opção)
    *   exige: true           -> se este campo estiver vazio, a frase inteira da opção some
    *   antesSe {campo,texto} -> troca o "antes" quando outro campo da mesma frase está preenchido
@@ -113,14 +117,32 @@
     return null;
   }
 
-  function textoCampo(meta, obter, nome, sexo) {
+  function numero(v) { return parseFloat(String(v == null ? '' : v).replace(',', '.')); }
+
+  function textoCampo(meta, obter, nome, sexo, st) {
+    if (meta.soTela) return '';
     var bruto = obter(nome);
+    if (meta.tipo === 'juntar') {
+      var vals = (meta.de || []).map(function (n) { return limpa(iso(obter(n) || '')); });
+      if (!vals.some(Boolean)) return meta.opcional ? '' : MARCA;
+      return (meta.antes ? iso(genero(meta.antes, sexo)) : '') +
+        vals.map(function (v) { return v || MARCA; }).join(meta.sep || '') + (meta.depois ? iso(meta.depois) : '');
+    }
+    if (meta.tipo === 'pam') {
+      var man = meta.manual, marcada = man && st && st.marc[man.grupo] && st.marc[man.grupo][man.opcao];
+      if (marcada) {
+        bruto = st.campos[man.grupo + '.' + man.opcao + '.' + man.campo];
+      } else {
+        var s = numero(obter((meta.de || [])[0])), d = numero(obter((meta.de || [])[1]));
+        bruto = isNaN(s) || isNaN(d) ? '' : String(Math.round((s + 2 * d) / 3));
+      }
+    }
     if (meta.tipo === 'escolha') {
       var op = acharEscolha(meta, bruto);
       bruto = op ? genero(op.frase != null ? op.frase : op.rotulo, sexo) : '';
     }
     if (meta.tipo === 'soma') {
-      var nums = (meta.de || []).map(function (n) { return parseFloat(String(obter(n) || '').replace(',', '.')); });
+      var nums = (meta.de || []).map(function (n) { return numero(obter(n)); });
       bruto = nums.length && nums.every(function (x) { return !isNaN(x); })
         ? String(nums.reduce(function (a, b) { return a + b; }, 0)) : '';
     }
@@ -149,7 +171,7 @@
         if (!partes.length) return meta.opcional ? '' : MARCA;
         return meta.juntar ? partes.join(meta.juntar) : lista(partes);
       }
-      return textoCampo(meta, obter, nome, sexo);
+      return textoCampo(meta, obter, nome, sexo, st);
     });
   }
 
@@ -166,13 +188,17 @@
     return preencher(frase, sexo, metas, obter, st, prefixo);
   }
 
-  /* Frase de uma opção. Opção com "unir": cada campo vira um pedaço; os vazios somem. */
+  /*
+   * Frase de uma opção. Opção com "unir": cada campo vira um pedaço; os vazios somem.
+   * "abre": texto posto antes dos pedaços (só se houver algum), ex.: "SSVV: ".
+   */
   function textoOpcao(g, o, st, sexo) {
     var pref = g.id + '.' + o.id + '.';
     if (o.unir) {
-      return camposDaFrase(o.frase).map(function (n) {
+      var juntos = camposDaFrase(o.frase).map(function (n) {
         return limpa(render('[' + n + ']', st, pref, sexo, o.campos));
       }).filter(Boolean).join(o.unir);
+      return juntos && o.abre ? iso(o.abre) + juntos : juntos;
     }
     return limpa(render(o.frase, st, pref, sexo, o.campos));
   }

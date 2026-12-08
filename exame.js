@@ -40,8 +40,12 @@
   }
   var ssvv = sistema('ssvv', 'Sinais vitais', 'SSVV', [
     G('sv1', 'PA / FC / FR', [
-      O('v', 'Sinais', '[pa][fc][fr]', mix(P, { unir: ' | ' }, campos({
-        pa: otxt('PA', 'PA ', ' mmHg'),
+      O('v', 'Sinais', '[pa][pam][fc][fr]', mix(P, { unir: ' | ' }, campos({
+        pas: onum('PAS', 'mmHg'),
+        pad: onum('PAD', 'mmHg'),
+        pa: { tipo: 'juntar', de: ['pas', 'pad'], sep: 'x', opcional: true, antes: 'PA ', depois: ' mmHg' },
+        pam: { tipo: 'pam', de: ['pas', 'pad'], opcional: true, antes: 'PAM ', depois: ' mmHg',
+          manual: { grupo: 'mais', opcao: 'pam', campo: 'pam' } },
         fc: onum('FC', 'bpm', 'FC ', ' bpm'),
         fr: onum('FR', 'irpm', 'FR ', ' irpm')
       })))
@@ -61,9 +65,9 @@
         hgt: onum('HGT', 'mg/dL', 'HGT ', ' mg/dL')
       })))
     ], { junto: ' | ' }),
-    // só entram se marcados
+    // só entram se marcados. PAM manual: o valor digitado substitui a PAM calculada (sai junto da PA).
     { id: 'mais', rotulo: 'Adicionar', junto: ' | ', juntar: ' | ', caixas: [
-      O('pam', 'PAM', 'PAM [pam] mmHg', campos({ pam: num('PAM', 'mmHg') })),
+      O('pam', 'PAM manual', '[pam]', campos({ pam: { tipo: 'numero', rotulo: 'PAM', unidade: 'mmHg', soTela: true } })),
       O('eva', 'EVA', 'EVA [eva]/10', campos({ eva: num('EVA', '/10') })),
       O('peso', 'Peso', 'Peso [peso] kg', campos({ peso: num('Peso', 'kg') }))
     ] }
@@ -85,17 +89,16 @@
       O('comatoso', 'Comatoso', 'comatos{o|a}'),
       O('sedado', 'Sedado', 'sedad{o|a}')
     ]),
-    G('contato', 'Contato', [
-      O('sim', 'Contactuante', 'contactuante', P),
-      O('pouco', 'Pouco contactuante', 'pouco contactuante'),
-      O('nao', 'Não contactuante', 'não contactuante')
-    ]),
-    G('comport', 'Comportamento', [
-      O('colab', 'Colaborativo', 'colaborativ{o|a}', P),
-      O('pouco', 'Pouco colaborativo', 'pouco colaborativ{o|a}'),
-      O('nao', 'Não colaborativo', 'não colaborativ{o|a}'),
+    // só entram se marcados
+    { id: 'contato', rotulo: 'Contato / comportamento', juntar: ', ', caixas: [
+      O('contact', 'Contactuante', 'contactuante'),
+      O('poucocont', 'Pouco contactuante', 'pouco contactuante'),
+      O('naocont', 'Não contactuante', 'não contactuante'),
+      O('colab', 'Colaborativo', 'colaborativ{o|a}'),
+      O('poucocol', 'Pouco colaborativo', 'pouco colaborativ{o|a}'),
+      O('naocol', 'Não colaborativo', 'não colaborativ{o|a}'),
       O('agitado', 'Agitado', 'agitad{o|a}')
-    ]),
+    ] },
     G('cor', 'Cor', [
       O('corado', 'Corado', 'corad{o|a}', P),
       O('hipo', 'Hipocorado', 'hipocorad{o|a} [cruzes]+/4+', cruzes())
@@ -122,26 +125,11 @@
       O('taquipneico', 'Taquipneico', 'taquipneic{o|a}'),
       O('bradipneico', 'Bradipneico', 'bradipneic{o|a}')
     ]),
-    G('suporte', 'Suporte', [
-      O('aa', 'AA', 'em AA', P),
-      O('cn', 'Cânula nasal', 'em uso de CN a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
-      O('venturi', 'Venturi', 'em uso de máscara de Venturi a [fio2]%', campos({ fio2: num('FiO2', '%') })),
-      O('mnr', 'Não reinalante', 'em uso de máscara não reinalante a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
-      O('cnaf', 'CNAF', 'em CNAF'),
-      O('vni', 'VNI', 'em VNI'),
-      O('vm', 'VM', 'em VM via [via][modo][fio2][peep]', campos({
-        via: txt('Via (TOT/TQT)'), modo: otxt('Modo', ', modo '),
-        fio2: onum('FiO2', '%', ', FiO2 ', '%'), peep: onum('PEEP', 'cmH2O', ', PEEP ', ' cmH2O')
-      }))
-    ], { junto: ' ' }),
-    G('desconf', 'Desconforto resp.', [
-      O('sem', 'Sem desconforto', 'sem sinais de desconforto respiratório', P),
-      O('com', 'Com desconforto', 'com sinais de desconforto respiratório')
-    ]),
-    G('dor', 'Dor', [
-      O('sem', 'Sem dor', 'sem queixas álgicas no momento', P),
+    // só entra se marcado
+    { id: 'dor', rotulo: 'Dor', juntar: ', ', caixas: [
+      O('sem', 'Sem dor', 'sem queixas álgicas no momento'),
       O('com', 'Com dor', 'com dor em [local][eva]', campos({ local: txt('Local'), eva: onum('EVA', '/10', ', EVA ', '/10') }))
-    ])
+    ] }
   ]);
 
   // ---------- NEURO ----------
@@ -242,14 +230,28 @@
 
   // ---------- AR ----------
   var ar = sistema('ar', 'Respiratório', 'AR', [
-    G('torax', 'Tórax', [
-      O('sim', 'Simétrico', 'tórax simétrico', P),
-      O('assim', 'Assimétrico', 'tórax assimétrico')
+    G('suporte', 'Suporte', [
+      O('aa', 'AA', 'em AA', P),
+      O('cn', 'Cânula nasal', 'em uso de CN a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
+      O('venturi', 'Venturi', 'em uso de máscara de Venturi a [fio2]%', campos({ fio2: num('FiO2', '%') })),
+      O('mnr', 'Não reinalante', 'em uso de máscara não reinalante a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
+      O('cnaf', 'CNAF', 'em CNAF'),
+      O('vni', 'VNI', 'em VNI'),
+      O('vm', 'VM', 'em VM via [via][modo][fio2][peep]', campos({
+        via: txt('Via (TOT/TQT)'), modo: otxt('Modo', ', modo '),
+        fio2: onum('FiO2', '%', ', FiO2 ', '%'), peep: onum('PEEP', 'cmH2O', ', PEEP ', ' cmH2O')
+      }))
     ]),
-    J('lesoes', 'Lesões no tórax', [
-      O('sem', 'Sem lesões', 'sem lesões ou deformidades', P),
-      O('com', 'Com lesões', 'com [desc]', campos({ desc: txt('Lesão/deformidade') }))
+    J('desconf', 'Desconforto resp.', [
+      O('sem', 'Sem desconforto', 'sem sinais de desconforto respiratório', P),
+      O('com', 'Com desconforto', 'com sinais de desconforto respiratório')
     ]),
+    // só entram se marcados; lesões descritas vão no texto livre
+    { id: 'torax', rotulo: 'Tórax', juntar: ', ', caixas: [
+      O('sim', 'Simétrico', 'tórax simétrico'),
+      O('assim', 'Assimétrico', 'tórax assimétrico'),
+      O('semles', 'Sem lesões', 'sem lesões ou deformidades')
+    ] },
     G('mv', 'MV', [
       O('mv', 'MV+ bilateral', 'MV+ bilateralmente', P),
       O('dim', 'Diminuído', 'MV diminuído[onde]', campos({ onde: ONDE() })),
@@ -339,29 +341,23 @@
       O('hepato', 'Hepatomegalia', 'hepatomegalia[desc]', campos({ desc: otxt('Detalhe', ' ') })),
       O('espleno', 'Esplenomegalia', 'esplenomegalia[desc]', campos({ desc: otxt('Detalhe', ' ') })),
       O('hepatoespleno', 'Hepatoesplenomegalia', 'hepatoesplenomegalia')
-    ], { fraseQuandoPadrao: 'sem VMG, massas palpáveis ou sinais de IP' }),
+    ], { fraseQuandoPadrao: 'sem VMG ou massas palpáveis' }),
     J('massas', 'Massas', [
       O('sem', 'Sem massas', 'sem massas palpáveis', P),
       O('com', 'Massa palpável', 'massa palpável[onde]', campos({ onde: ONDE() }))
     ]),
-    J('ip', 'Irritação peritoneal', [
-      O('sem', 'Sem sinais de IP', 'sem sinais de IP', P),
-      O('com', 'Com sinais de IP', 'com sinais de IP')
-    ]),
-    G('db', 'Descompressão brusca', [
-      O('neg', 'DB negativa', 'DB negativa', P),
-      O('pos', 'DB positiva', 'DB positiva')
-    ]),
-    G('murphy', 'Murphy', [
-      O('neg', 'Negativo', 'Murphy negativo', P),
-      O('pos', 'Positivo', 'Murphy positivo')
-    ], { fraseQuandoPadrao: 'Murphy e Giordano negativos' }),
-    J('giordano', 'Giordano', [
-      O('neg', 'Negativo', 'Giordano negativo', P),
-      O('d', 'Positivo à D', 'Giordano positivo à direita'),
-      O('e', 'Positivo à E', 'Giordano positivo à esquerda'),
-      O('bi', 'Positivo bilateral', 'Giordano positivo bilateralmente')
-    ])
+    // só entram se marcados
+    { id: 'manobras', rotulo: 'IP / DB / Murphy / Giordano', juntar: ', ', caixas: [
+      O('ipneg', 'Sem sinais de IP', 'sem sinais de IP'),
+      O('ippos', 'Com sinais de IP', 'com sinais de IP'),
+      O('dbneg', 'DB negativa', 'DB negativa'),
+      O('dbpos', 'DB positiva', 'DB positiva'),
+      O('murphyneg', 'Murphy negativo', 'Murphy negativo'),
+      O('murphypos', 'Murphy positivo', 'Murphy positivo'),
+      O('giordanoneg', 'Giordano negativo', 'Giordano negativo'),
+      O('giordanopos', 'Giordano positivo', 'Giordano positivo[lado]',
+        campos({ lado: otxt('Lado', ' ', '', ['à direita', 'à esquerda', 'bilateralmente']) }))
+    ] }
   ], { sep: '. ' });
 
   // ---------- GU ----------
@@ -381,55 +377,46 @@
   ], { sep: '. ', omitidoPadrao: true });
 
   // ---------- EXT (MMSS + MMII + perfusão) ----------
-  function edema(membro) {
+  /* Padrão: só edema e panturrilhas dos MMII e perfusão. O resto (MMSS inteiro) entra se marcado. */
+  function pulsosMob() {
     return [
-      O('sem', 'Sem edema', membro + ' sem edema', P),
-      O('com', 'Edema', membro + ' com edema [cruzes]+/4+[onde]', campos({ cruzes: num('Cruzes', '+/4+'), onde: ONDE() }))
-    ];
-  }
-  function mobilidade() {
-    return [
-      O('preservada', 'Preservada', 'mobilidade preservada', P),
-      O('reduzida', 'Reduzida', 'mobilidade reduzida[onde]', campos({ onde: ONDE() }))
+      O('mobpres', 'Mobilidade preservada', 'mobilidade preservada'),
+      O('mobred', 'Mobilidade reduzida', 'mobilidade reduzida[onde]', campos({ onde: ONDE() })),
+      O('pulsdim', 'Pulsos diminuídos', 'pulsos diminuídos[onde]', campos({ onde: ONDE() })),
+      O('pulsaus', 'Pulsos ausentes', 'pulsos ausentes[onde]', campos({ onde: ONDE() }))
     ];
   }
   var ext = sistema('ext', 'Extremidades', 'EXT', [
-    G('ss_edema', 'MMSS: edema', edema('MMSS'), { fraseQuandoPadrao: 'MMSS sem edema, lesões ou deformidades' }),
-    J('ss_lesoes', 'MMSS: lesões', [
-      O('sem', 'Sem lesões', 'sem lesões ou deformidades', P),
-      O('com', 'Com lesões', 'com [desc]', campos({ desc: txt('Lesão/deformidade') }))
+    { id: 'mmss', rotulo: 'MMSS', prefixo: 'MMSS ', juntar: ', ', caixas: [
+      O('semedema', 'Sem edema', 'sem edema'),
+      O('edema', 'Edema', 'com edema [cruzes]+/4+[onde]', campos({ cruzes: num('Cruzes', '+/4+'), onde: ONDE() })),
+      O('semles', 'Sem lesões', 'sem lesões ou deformidades'),
+      O('lesoes', 'Lesões', 'com [desc]', campos({ desc: txt('Lesão/deformidade') })),
+      O('pulsos', 'Pulsos normais', 'pulsos palpáveis e simétricos')
+    ].concat(pulsosMob()) },
+    G('ii_edema', 'MMII: edema', [
+      O('sem', 'Sem edema', 'MMII sem edema', P),
+      O('com', 'Edema', 'MMII com edema [cruzes]+/4+[onde]', campos({ cruzes: num('Cruzes', '+/4+'), onde: ONDE() }))
     ]),
-    J('ss_mob', 'MMSS: mobilidade', mobilidade(), { fraseQuandoPadrao: 'mobilidade preservada, pulsos palpáveis e simétricos' }),
-    J('ss_pulsos', 'MMSS: pulsos', [
-      O('normal', 'Normais', 'pulsos palpáveis e simétricos', P),
-      O('dim', 'Diminuídos', 'pulsos diminuídos[onde]', campos({ onde: ONDE() })),
-      O('aus', 'Ausentes', 'pulsos ausentes[onde]', campos({ onde: ONDE() }))
-    ]),
-    G('ii_edema', 'MMII: edema', edema('MMII')),
     J('ii_pant', 'MMII: panturrilhas', [
       O('livres', 'Livres', 'panturrilhas livres, sem empastamento ou dor à palpação', P),
       O('empast', 'Empastamento', 'empastamento de panturrilha[onde]', campos({ onde: otxt('Lado', ' ') })),
       O('dor', 'Dor', 'dor à palpação de panturrilha[onde]', campos({ onde: otxt('Lado', ' ') }))
     ]),
-    J('ii_pulsos', 'MMII: pulsos', [
-      O('normal', 'Normais', 'pulsos pediosos e tibiais posteriores palpáveis e simétricos', P),
-      O('dim', 'Diminuídos', 'pulsos diminuídos[onde]', campos({ onde: ONDE() })),
-      O('aus', 'Ausentes', 'pulsos ausentes[onde]', campos({ onde: ONDE() }))
-    ]),
-    J('ii_mob', 'MMII: mobilidade', mobilidade()),
+    { id: 'ii_mais', rotulo: 'MMII: mais', junto: ', ', juntar: ', ', caixas: [
+      O('pulsos', 'Pulsos normais', 'pulsos pediosos e tibiais posteriores palpáveis e simétricos')
+    ].concat(pulsosMob()) },
     G('perfusao', 'Perfusão', [
       O('boa', 'Boa', 'boa perfusão periférica', P),
       O('lenta', 'Lentificada', 'perfusão periférica lentificada'),
       O('ma', 'Má perfusão', 'má perfusão periférica')
     ]),
-    J('cianose', 'Cianose distal', [
-      O('sem', 'Sem cianose', 'sem cianose distal', P),
-      O('com', 'Com cianose', 'com cianose distal')
-    ], { fraseQuandoPadrao: 'sem cianose distal ou alterações tróficas' }),
-    J('troficas', 'Alterações tróficas', [
-      O('sem', 'Sem', 'sem alterações tróficas', P),
-      O('com', 'Com', 'com alterações tróficas[desc]', campos({ desc: otxt('Detalhe', ' ') }))
-    ])
+    { id: 'perif_mais', rotulo: 'Cianose / tróficas', junto: ', ', juntar: ', ', caixas: [
+      O('semcian', 'Sem cianose', 'sem cianose distal'),
+      O('cian', 'Cianose distal', 'com cianose distal'),
+      O('semtrof', 'Sem alt. tróficas', 'sem alterações tróficas'),
+      O('trof', 'Alterações tróficas', 'com alterações tróficas[desc]', campos({ desc: otxt('Detalhe', ' ') }))
+    ] }
   ], { sep: '. ' });
 
   // ---------- PELE ----------
@@ -461,10 +448,11 @@
       O('sangramento', 'Sangramento ativo', 'sangramento ativo[onde]', campos({ onde: ONDE() })),
       O('outra', 'Outra lesão', '[desc]', campos({ desc: txt('Lesão') }))
     ] }
-  ]);
+  ], { omitidoPadrao: true });
 
   // ---------- DISPOSITIVOS ----------
-  /* Cada dispositivo é uma entrada da lista; todas as colunas são opcionais. fem: concordância (pérvia). */
+  /* Cada dispositivo é uma entrada da lista; todas as colunas são opcionais. fem: concordância (pérvia).
+     Vem omitido; desmarcar "Omitir" para usar. */
   function D(id, rotulo, frase, fem) { return { id: id, rotulo: rotulo, frase: frase, fem: !!fem }; }
   function E(id, rotulo, frase) { return { id: id, rotulo: rotulo, frase: frase }; }
   var dispositivos = sistema('disp', 'Dispositivos', 'DISPOSITIVOS', [
@@ -504,14 +492,13 @@
           debito: onum('Débito', 'mL/24h', ', débito ', ' mL/24h'),
           aspecto: otxt('Aspecto do débito', ' de aspecto ', '', ['citrino', 'seroso', 'serossanguinolento', 'hemático', 'purulento', 'bilioso', 'fecaloide', 'entérico'])
         }
-      } }))),
-      O('sem', 'Sem dispositivos', 'sem dispositivos invasivos')
+      } })))
     ])
-  ]);
+  ], { omitidoPadrao: true });
 
   global.EXAME = {
     id: 'exame', nome: 'Exame físico', linhas: true,
-    itens: [ssvv, geral, neuro, cabeca, pescoco, ar, acv, abd, gu, ext, pele, dispositivos],
+    itens: [ssvv, geral, neuro, cabeca, pescoco, acv, ar, abd, gu, ext, pele, dispositivos],
     regras: []
   };
 })(typeof window !== 'undefined' ? window : globalThis);

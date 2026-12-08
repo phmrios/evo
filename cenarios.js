@@ -9,7 +9,8 @@
  * Estrutura:
  *   Cenário  { id, nome, itens[], regras[] }
  *   Item     { id, rotulo, grupos[], textoLivre, omitir, sep, fraseQuandoPadrao, nota,
- *              continua (true: emenda na frase do item anterior, com vírgula) }
+ *              continua (true: emenda na frase do item anterior, com vírgula),
+ *              omitidoPadrao (true: já abre omitido; quem quiser desmarca "Omitir") }
  *   Grupo    { id, rotulo, opcoes[] (botões, escolhe 1), caixas[] (marcar vários),
  *              vazio (texto quando nenhuma caixa marcada), prefixo, juntar,
  *              junto (texto: continua a frase do grupo anterior), fraseQuandoPadrao (no 1º grupo
@@ -163,6 +164,52 @@
     ]);
   }
 
+  /* Logo após a Hemodinâmica: "Eupneico em ar ambiente." Os detalhes ficam no exame físico. */
+  function respiratorio() {
+    return composto('resp', 'Respiratório', [
+      { id: 'padrao', rotulo: 'Padrão', opcoes: [
+        O('eupneico', 'Eupneico', 'eupneic{o|a}', P),
+        O('dispneico', 'Dispneico', 'dispneic{o|a}', S),
+        O('taquipneico', 'Taquipneico', 'taquipneic{o|a}')
+      ] },
+      { id: 'suporte', rotulo: 'Suporte', junto: ' ', opcoes: [
+        O('aa', 'Ar ambiente', 'em ar ambiente', P),
+        O('cn', 'Cânula nasal', 'em uso de cânula nasal a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
+        O('venturi', 'Venturi', 'em uso de máscara de Venturi a [fio2]%', campos({ fio2: num('FiO2', '%') })),
+        O('mnr', 'Não reinalante', 'em uso de máscara não reinalante a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
+        O('cnaf', 'CNAF', 'em uso de CNAF'),
+        O('vni', 'VNI', 'em uso de VNI'),
+        O('vm', 'VM', 'em VM via [via]', campos({ via: { tipo: 'texto', rotulo: 'Via', unidade: '', sugestoes: ['TOT', 'TQT'] } }))
+      ] }
+    ]);
+  }
+
+  /* Sinais vitais em uma frase (Sala de emergência, último item, já vem omitido). PAM calculada de PAS/PAD. */
+  function sinaisVitais() {
+    function n(rotulo, unidade, antes, depois) {
+      return { tipo: 'numero', rotulo: rotulo, unidade: unidade, opcional: true, antes: antes || '', depois: depois || '' };
+    }
+    return composto('ssvv', 'Sinais vitais', [
+      { id: 'sv', rotulo: 'Sinais', opcoes: [
+        O('v', 'Sinais', '[pa][pam][fc][fr][spo2][tax][hgt]', mix(P, { unir: ', ', abre: 'SSVV: ' }, campos({
+          pas: n('PAS', 'mmHg'),
+          pad: n('PAD', 'mmHg'),
+          pa: { tipo: 'juntar', de: ['pas', 'pad'], sep: 'x', opcional: true, antes: 'PA ', depois: ' mmHg' },
+          pam: { tipo: 'pam', de: ['pas', 'pad'], opcional: true, antes: 'PAM ', depois: ' mmHg',
+            manual: { grupo: 'mais', opcao: 'pam', campo: 'pam' } },
+          fc: n('FC', 'bpm', 'FC ', ' bpm'),
+          fr: n('FR', 'irpm', 'FR ', ' irpm'),
+          spo2: n('SpO2', '%', 'SpO2 ', '%'),
+          tax: n('Tax', '°C', 'Tax ', ' °C'),
+          hgt: n('HGT', 'mg/dL', 'HGT ', ' mg/dL')
+        })))
+      ] },
+      { id: 'mais', rotulo: 'PAM manual', caixas: [
+        O('pam', 'PAM manual', '[pam]', campos({ pam: { tipo: 'numero', rotulo: 'PAM', unidade: 'mmHg', soTela: true } }))
+      ] }
+    ], { omitidoPadrao: true });
+  }
+
   function nauseasVomitos(vazio) {
     return {
       id: 'gi', rotulo: 'Náuseas/vômitos', vazio: vazio, caixas: [
@@ -172,16 +219,17 @@
     };
   }
 
+  /* Já vem omitida; quem quiser desmarca "Omitir". */
   function deambulacao() {
     return simples('deamb', 'Deambulação', [
       O('deambula', 'Deambula', 'Deambula no período.', P),
       O('auxilio', 'Com auxílio', 'Deambula com auxílio.'),
       O('poltrona', 'Leito → poltrona', 'Sai do leito para poltrona.'),
       O('restrito', 'Restrito ao leito', 'Restrit{o|a} ao leito.')
-    ]);
+    ], { omitidoPadrao: true });
   }
 
-  /* Febre saiu da evolução (está no exame físico); fica só o antibiótico. */
+  /* Febre saiu da evolução (está no exame físico); fica só o antibiótico. Já vem omitido. */
   function antibioticos() {
     return composto('atb', 'Antibióticos', [
       { id: 'atb', rotulo: 'ATB', opcoes: [
@@ -195,7 +243,7 @@
           }
         } }))
       ] }
-    ]);
+    ], { omitidoPadrao: true });
   }
 
   function sono() {
@@ -221,12 +269,6 @@
     ]);
   }
 
-  function gravidade() {
-    return simples('grav', 'Gravidade', [
-      O('sem', 'Sem sinais de gravidade', 'Sem sinais de gravidade ou instabilidade.', P)
-    ], { nota: 'Controlado pelas regras R3 a R5. Pode ser omitido à mão.' });
-  }
-
   function diureseSimples() {
     return composto('diur', 'Diurese', gruposDiurese('espontanea', 'diurese presente'));
   }
@@ -234,13 +276,6 @@
   // ---------- regras ----------
   function R(id, se, entao) { return { id: id, ativa: true, se: se, entao: entao }; }
   var R1 = function () { return R('R1', { tipo: 'sintoma' }, { tipo: 'ocultarPadrao', item: 'queixas' }); };
-  function regrasGravidade() {
-    return [
-      R('R3', { tipo: 'gravidade' }, { tipo: 'ocultar', item: 'grav' }),
-      R('R4', { tipo: 'naoPadrao', item: 'hemo' }, { tipo: 'ocultar', item: 'grav' }),
-      R('R5', { tipo: 'naoPadrao', item: 'interc' }, { tipo: 'ocultar', item: 'grav' })
-    ];
-  }
 
   // ---------- cenários ----------
   var enfermaria = {
@@ -253,6 +288,7 @@
       ]),
       acompanhante(),
       hemodinamica(),
+      respiratorio(),
       intercorrencias('nas últimas 24h'),
       avaliacao(),
       composto('dieta', 'Dieta', [
@@ -263,7 +299,7 @@
           O('zero', 'Dieta zero', 'Em dieta zero ([motivo])', campos({ motivo: txt('Motivo') })),
           O('sne', 'SNE', 'Dieta por SNE a [vazao] mL/h', campos({ vazao: num('Vazão', 'mL/h') }))
         ] },
-        nauseasVomitos('sem episódios de náuseas ou vômitos')
+        nauseasVomitos('')
       ], { sep: ', ' }),
       composto('diur', 'Diurese e dejeções', [].concat(gruposDiurese('espontanea', 'diurese dita presente e sem alterações'), [
         { id: 'dejecoes', rotulo: 'Dejeções', opcoes: [
@@ -280,11 +316,10 @@
       deambulacao(),
       antibioticos(),
       sono(),
-      gravidade(),
       queixas(),
       permanencia()
     ],
-    regras: [R1()].concat(regrasGravidade())
+    regras: [R1()]
   };
 
   var uti = {
@@ -298,6 +333,7 @@
         O('outra', 'Outra DVA', 'Em uso de [dva] a [dose] [unidade].', mix(G, campos({ dva: txt('DVA'), dose: num('Dose'), unidade: txt('Unidade') }))),
         O('desmame', 'DVA em desmame', 'DVA em desmame.')
       ]),
+      respiratorio(),
       simples('dieta', 'Dieta', [
         O('sne', 'SNE', 'Dieta enteral por SNE a [vazao] mL/h, com boa tolerância.', mix(P, campos({ vazao: num('Vazão', 'mL/h') }))),
         O('npt', 'NPT', 'Em NPT.'),
@@ -350,6 +386,7 @@
       ]),
       acompanhante(),
       hemodinamica(),
+      respiratorio(),
       intercorrencias('desde a última avaliação'),
       avaliacao(),
       composto('dieta', 'Dieta', [
@@ -388,6 +425,7 @@
       ]),
       acompanhante(true),
       hemodinamica(),
+      respiratorio(),
       intercorrencias('desde a última avaliação'),
       avaliacao(),
       simples('dieta', 'Dieta', [
@@ -407,7 +445,8 @@
         ] }
       ]),
       queixas(),
-      permanencia()
+      permanencia(),
+      sinaisVitais()
     ],
     regras: [R1()]
   };
@@ -420,6 +459,7 @@
       ]),
       acompanhante(),
       hemodinamica(),
+      respiratorio(),
       intercorrencias('nas últimas 24h'),
       avaliacao(),
       simples('dor', 'Dor', [
@@ -493,7 +533,8 @@
         O('com', 'Com ruídos', 'Com ruídos de vias aéreas superiores, em uso de [medida].', mix(S, campos({ medida: txt('Medida') })))
       ]),
       simples('dieta', 'Dieta', [
-        O('conforto', 'Por conforto', 'Aceitação de dieta por conforto.', P),
+        O('boa', 'Boa aceitação', 'Boa aceitação de dieta VO.', P),
+        O('conforto', 'Por conforto', 'Aceitação de dieta por conforto.'),
         O('sem', 'Sem aceitação', 'Sem aceitação de dieta.'),
         O('sne', 'SNE', 'Em dieta por SNE a [vazao] mL/h.', campos({ vazao: num('Vazão', 'mL/h') }))
       ]),

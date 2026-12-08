@@ -253,11 +253,17 @@
   }
 
   function htmlCampos(item, g, op, st) {
-    var nomes = M.camposDaFrase(op.frase);
+    // campos calculados (ex.: PA = PAS x PAD) mostram no lugar deles os campos de origem
+    var nomes = [];
+    M.camposDaFrase(op.frase).forEach(function (nome) {
+      var meta = (op.campos && op.campos[nome]) || {};
+      var lst = meta.tipo === 'juntar' || meta.tipo === 'pam' ? meta.de || [] : [nome];
+      lst.forEach(function (n) { if (nomes.indexOf(n) < 0) nomes.push(n); });
+    });
     return nomes.map(function (nome) {
       var meta = (op.campos && op.campos[nome]) || {};
       var chave = M.chaveCampo(g.id + '.' + op.id + '.', nome, meta);
-      if (meta.tipo === 'diaDe' || meta.tipo === 'soma') return '';
+      if (meta.tipo === 'diaDe' || meta.tipo === 'soma' || meta.tipo === 'juntar' || meta.tipo === 'pam') return '';
       if (meta.tipo === 'lista') return htmlLista(item, chave, meta, st);
       var id = 'c-' + idSeguro(item.id + '-' + chave);
       return htmlInput(id, meta, nome, st.campos[chave],
