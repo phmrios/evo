@@ -7,17 +7,22 @@
 
   var M = window.Motor;
   var ORIGINAIS = window.CENARIOS;
+  var EXAME = window.EXAME;
 
   var app = {
+    aba: 'evolucao', // 'evolucao' | 'exame': cada aba tem seu estado, texto e botão Copiar
     cenario: ORIGINAIS[0].id,
-    sexo: 'M',
-    estado: {},      // itemId -> estado do item (cenário atual)
+    sexo: 'M',       // vale para as duas abas
+    estado: {},      // itemId -> estado do item (aba atual)
+    outra: {},       // estado guardado da aba que não está na tela
     editando: false
   };
   var modelos = {};  // cenárioId -> cópia editável (edições da sessão)
   var seq = 0;
 
   var el = {
+    aba: document.getElementById('aba'),
+    campoCenario: document.getElementById('campo-cenario'),
     cenario: document.getElementById('cenario'),
     itens: document.getElementById('itens'),
     editor: document.getElementById('editor'),
@@ -35,13 +40,17 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   function novoId(p) { seq += 1; return (p || 'n') + seq; }
-  function original() { return ORIGINAIS.filter(function (c) { return c.id === app.cenario; })[0]; }
+  function original() {
+    if (app.aba === 'exame') return EXAME;
+    return ORIGINAIS.filter(function (c) { return c.id === app.cenario; })[0];
+  }
   function modelo() {
-    if (!modelos[app.cenario]) modelos[app.cenario] = clone(original());
-    return modelos[app.cenario];
+    var id = original().id;
+    if (!modelos[id]) modelos[id] = clone(original());
+    return modelos[id];
   }
   function est(itemId) {
-    return app.estado[itemId] || (app.estado[itemId] = M.estadoVazio());
+    return app.estado[itemId] || (app.estado[itemId] = M.estadoInicial(M.acharItem(modelo(), itemId)));
   }
   function idSeguro(s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, '_'); }
 
@@ -66,6 +75,14 @@
   el.cenario.innerHTML = ORIGINAIS.map(function (c) {
     return '<option value="' + esc(c.id) + '">' + esc(c.nome) + '</option>';
   }).join('');
+
+  el.aba.addEventListener('change', function () {
+    var guardado = app.outra;
+    app.outra = app.estado;
+    app.estado = guardado;
+    app.aba = el.aba.value;
+    renderTudo();
+  });
 
   el.cenario.addEventListener('change', function () {
     app.cenario = el.cenario.value;
@@ -95,7 +112,7 @@
 
   function atualizar() {
     ultimo = M.gerar(modelo(), app.estado, app.sexo);
-    el.saida.innerHTML = ultimo.html || '<span class="saida-vazia">Nenhum item no parágrafo.</span>';
+    el.saida.innerHTML = ultimo.html || '<span class="saida-vazia">Nenhum item no texto.</span>';
     var n = ultimo.texto.length;
     el.contador.textContent = n + (n === 1 ? ' caractere' : ' caracteres');
     atualizarStatus();
@@ -162,15 +179,36 @@
   // ---------- cartões dos itens ----------
   /* Um campo de digitação. "attrs" leva data-acao e a chave do valor. */
   function htmlInput(id, meta, nome, valor, attrs) {
+    if (meta.tipo === 'textoLongo') {
+      return '<label class="campo longo" for="' + id + '">' +
+        (meta.rotulo ? '<span class="campo-rot">' + esc(meta.rotulo) + '</span>' : '') +
+        '<textarea id="' + id + '" rows="3" spellcheck="true"' +
+        (meta.opcional ? ' placeholder="Em branco: não entra no texto"' : '') +
+        ' ' + attrs + '>' + esc(valor || '') + '</textarea></label>';
+    }
     var numero = meta.tipo === 'numero', data = meta.tipo === 'data';
+    var sug = meta.sugestoes && meta.sugestoes.length;
     return '<label class="campo' + (numero ? ' num' : '') + (data ? ' data' : '') + '" for="' + id + '">' +
       '<span class="campo-rot">' + esc(meta.rotulo || nome) + '</span>' +
       '<input id="' + id + '" type="' + (data ? 'date' : 'text') + '" autocomplete="off" spellcheck="' + (numero || data ? 'false' : 'true') + '"' +
       (numero ? ' inputmode="decimal"' : '') +
       (meta.opcional ? ' placeholder="opcional"' : '') +
+      (sug ? ' list="dl-' + id + '"' : '') +
       ' ' + attrs + ' value="' + esc(valor || '') + '">' +
       (meta.unidade ? '<span class="campo-un">' + esc(meta.unidade) + '</span>' : '') +
+      (sug ? '<datalist id="dl-' + id + '">' + meta.sugestoes.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' : '') +
       '</label>';
+  }
+
+  /* Botões de uma coluna da lista (ex.: permeabilidade). Clicar de novo desmarca (some do texto). */
+  function htmlEscolha(id, meta, sub, valor, attrs) {
+    var h = '<div class="escolha"><span class="campo-rot">' + esc(meta.rotulo || sub) + '</span>' +
+      '<div class="seg seg-mini" role="group" aria-label="' + esc(meta.rotulo || sub) + '">';
+    (meta.opcoes || []).forEach(function (o) {
+      h += '<button type="button" id="' + id + '-' + idSeguro(o.id) + '" aria-pressed="' + (valor === o.id) + '"' +
+        ' data-acao="lescolha" ' + attrs + ' data-sub="' + esc(sub) + '" data-valor="' + esc(o.id) + '">' + esc(o.rotulo) + '</button>';
+    });
+    return h + '</div></div>';
   }
 
   function listaDe(st, chave) {
@@ -195,6 +233,7 @@
       subs.forEach(function (sub) {
         var m = (meta.campos || {})[sub] || {};
         var id = 'c-' + idSeguro(item.id + '-' + chave + '-' + k + '-' + sub);
+        if (m.tipo === 'escolha') { h += htmlEscolha(id, m, sub, e[sub], base + ' data-k="' + k + '"'); return; }
         h += htmlInput(id, m, sub, e[sub], 'data-acao="lcampo" ' + base + ' data-k="' + k + '" data-sub="' + esc(sub) + '"');
       });
       Object.keys(meta.campos || {}).forEach(function (n) {
@@ -217,8 +256,8 @@
     var nomes = M.camposDaFrase(op.frase);
     return nomes.map(function (nome) {
       var meta = (op.campos && op.campos[nome]) || {};
-      var chave = g.id + '.' + op.id + '.' + nome;
-      if (meta.tipo === 'diaDe') return '';
+      var chave = M.chaveCampo(g.id + '.' + op.id + '.', nome, meta);
+      if (meta.tipo === 'diaDe' || meta.tipo === 'soma') return '';
       if (meta.tipo === 'lista') return htmlLista(item, chave, meta, st);
       var id = 'c-' + idSeguro(item.id + '-' + chave);
       return htmlInput(id, meta, nome, st.campos[chave],
@@ -237,7 +276,9 @@
     if ((g.opcoes || []).length) {
       var atual = M.selDe(g, ef);
       var padrao = M.padraoDe(g);
-      h += '<div class="seg" role="group" aria-label="' + esc(rotulo) + '">';
+      // opção única com campos (ex.: Avaliação, DPO): só os campos, sem botão
+      var soCampos = g.opcoes.length === 1 && M.camposDaFrase(g.opcoes[0].frase).length > 0;
+      h += '<div class="seg" role="group" aria-label="' + esc(rotulo) + '"' + (soCampos ? ' hidden' : '') + '>';
       g.opcoes.forEach(function (o) {
         var id = 'b-' + idSeguro(item.id + '-' + g.id + '-' + o.id);
         h += '<button type="button" id="' + id + '" class="' + (o === padrao ? 'padrao' : '') + '"' +
@@ -289,7 +330,7 @@
       h += '<label class="livre" for="t-' + sid + '"><span class="campo-rot">Texto livre (substitui a frase inteira do item)</span>' +
         '<textarea id="t-' + sid + '" rows="2" data-acao="textolivre" data-item="' + esc(item.id) + '">' + esc(st.livre) + '</textarea></label>';
     } else {
-      item.grupos.forEach(function (g) { h += htmlGrupo(item, g, ef, st); });
+      item.grupos.forEach(function (g) { if (M.grupoVisivel(item, g, ef)) h += htmlGrupo(item, g, ef, st); });
     }
     if (item.nota) h += '<p class="nota">' + esc(item.nota) + '</p>';
     return h + '</div></article>';
@@ -302,7 +343,9 @@
   }
 
   function renderTudo() {
+    el.aba.value = app.aba;
     el.cenario.value = app.cenario;
+    el.campoCenario.hidden = app.aba === 'exame';
     atualizar();
     if (app.editando) renderEditor(); else renderItens();
   }
@@ -319,6 +362,10 @@
       st.livre = null;
     } else if (acao === 'normal') {
       delete app.estado[itemId];
+    } else if (acao === 'lescolha') {
+      var ent = listaDe(st, b.getAttribute('data-chave'))[+b.getAttribute('data-k')];
+      var sub = b.getAttribute('data-sub'), v = b.getAttribute('data-valor');
+      if (ent) ent[sub] = ent[sub] === v ? '' : v;
     } else if (acao === 'ladd' || acao === 'lremover') {
       var ents = listaDe(st, b.getAttribute('data-chave'));
       if (acao === 'ladd') ents.push({});
@@ -617,7 +664,7 @@
     var item = m.itens[i];
     if (acao === 'fechar') { abrirEditor(false); return; }
     if (acao === 'descartar') {
-      delete modelos[app.cenario];
+      delete modelos[original().id];
       abertos = {};
     } else if (acao === 'subir' || acao === 'descer') {
       var j = acao === 'subir' ? i - 1 : i + 1;

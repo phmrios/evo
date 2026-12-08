@@ -8,13 +8,17 @@
  *
  * Estrutura:
  *   Cenário  { id, nome, itens[], regras[] }
- *   Item     { id, rotulo, grupos[], textoLivre, omitir, sep, fraseQuandoPadrao, nota }
+ *   Item     { id, rotulo, grupos[], textoLivre, omitir, sep, fraseQuandoPadrao, nota,
+ *              continua (true: emenda na frase do item anterior, com vírgula) }
  *   Grupo    { id, rotulo, opcoes[] (botões, escolhe 1), caixas[] (marcar vários),
- *              vazio (texto quando nenhuma caixa marcada), prefixo, juntar }
+ *              vazio (texto quando nenhuma caixa marcada), prefixo, juntar,
+ *              junto (texto: continua a frase do grupo anterior), fraseQuandoPadrao (no 1º grupo
+ *              de uma cadeia "junto": usada se a cadeia toda está no padrão), obrigatorio (vazio
+ *              apaga a cadeia), mostrarSe { grupo, opcao } (só existe com aquela opção) }
  *   Opção    { id, rotulo, frase, padrao, sintoma, gravidade, campos{ nome: {tipo, rotulo, unidade} } }
- *   Campo    tipo: 'texto' | 'numero' | 'data' | 'diaDe' (calculado a partir de uma data) |
+ *   Campo    tipo: 'texto' | 'textoLongo' | 'numero' | 'data' | 'diaDe' (calculado a partir de uma data) |
  *            'lista' (várias entradas, cada uma com sua frase e seus campos);
- *            opcional: true -> vazio não aparece no texto; "antes" é escrito antes do valor
+ *            opcional: true -> vazio não aparece no texto; "antes"/"depois" cercam o valor
  *   Regra    { id, ativa, se{tipo, item, grupo, opcao}, entao{tipo, item, grupo, opcao} }
  */
 (function (global) {
@@ -48,48 +52,106 @@
   }
 
   // ---------- itens compartilhados ----------
-  function estadoGeral() {
-    return composto('estado', 'Estado geral', [
-      { id: 'consc', rotulo: 'Consciência', opcoes: [
-        O('consciente', 'Consciente', 'consciente', P),
-        O('sonolento', 'Sonolento', 'sonolent{o|a}'),
-        O('torporoso', 'Torporoso', 'torporos{o|a}', G),
-        O('comatoso', 'Comatoso', 'comatos{o|a}', G)
+  /* Logo após o Local, na mesma frase: "..., acompanhado pela filha Maria e pelo esposo." */
+  function acompanhante(desacompanhado) {
+    function q(id, rotulo, frase) {
+      return O(id, rotulo, frase + '[nome]', campos({ nome: opc('Nome', ' ') }));
+    }
+    return composto('acomp', 'Acompanhante', [
+      { id: 'acomp', rotulo: 'Acompanhante', opcoes: [
+        O('acomp', 'Acompanhado', 'acompanhad{o|a}', desacompanhado ? {} : P),
+        O('desacomp', 'Desacompanhado', 'desacompanhad{o|a}', desacompanhado ? P : {})
       ] },
-      { id: 'orient', rotulo: 'Orientação', opcoes: [
-        O('ote', 'Orientado T/E', 'orientad{o|a} em tempo e espaço', P),
-        O('tempo', 'Desorientado no tempo', 'desorientad{o|a} no tempo'),
-        O('espaco', 'Desorientado no espaço', 'desorientad{o|a} no espaço'),
-        O('desorientado', 'Desorientado T/E', 'desorientad{o|a} em tempo e espaço'),
-        O('na', 'Não avaliável', '')
-      ] },
-      { id: 'cor', rotulo: 'Cor', opcoes: [
-        O('corado', 'Corado', 'corad{o|a}', P),
-        O('hipocorado', 'Hipocorado', 'hipocorad{o|a} [cruzes]+/4+', campos({ cruzes: num('Cruzes', '+/4+') }))
-      ] },
-      { id: 'hidr', rotulo: 'Hidratação', opcoes: [
-        O('hidratado', 'Hidratado', 'hidratad{o|a}', P),
-        O('desidratado', 'Desidratado', 'desidratad{o|a} [cruzes]+/4+', campos({ cruzes: num('Cruzes', '+/4+') }))
-      ] },
-      { id: 'cian', rotulo: 'Cianose', opcoes: [
-        O('acianotico', 'Acianótico', 'acianótic{o|a}', P),
-        O('cianotico', 'Cianótico', 'cianótic{o|a}', G)
-      ] },
-      { id: 'ict', rotulo: 'Icterícia', opcoes: [
-        O('anicterico', 'Anictérico', 'anictéric{o|a}', P),
-        O('icterico', 'Ictérico', 'ictéric{o|a} [cruzes]+/4+', campos({ cruzes: num('Cruzes', '+/4+') }))
-      ] },
-      { id: 'contato', rotulo: 'Contato', opcoes: [
-        O('contactuante', 'Contactuante', 'contactuante', P),
-        O('pouco', 'Pouco contactuante', 'pouco contactuante'),
-        O('nao', 'Não contactuante', 'não contactuante')
-      ] },
-      { id: 'comport', rotulo: 'Comportamento', opcoes: [
-        O('colaborativo', 'Colaborativo', 'colaborativ{o|a}', P),
-        O('pouco', 'Pouco colaborativo', 'pouco colaborativ{o|a}'),
-        O('agitado', 'Agitado', 'agitad{o|a}')
+      { id: 'quem', rotulo: 'Por quem', junto: ' ', mostrarSe: { grupo: 'acomp', opcao: 'acomp' }, caixas: [
+        q('filha', 'Filha', 'pela filha'),
+        q('filho', 'Filho', 'pelo filho'),
+        q('esposa', 'Esposa', 'pela esposa'),
+        q('esposo', 'Esposo', 'pelo esposo'),
+        q('mae', 'Mãe', 'pela mãe'),
+        q('pai', 'Pai', 'pelo pai'),
+        q('irma', 'Irmã', 'pela irmã'),
+        q('irmao', 'Irmão', 'pelo irmão'),
+        q('neta', 'Neta', 'pela neta'),
+        q('neto', 'Neto', 'pelo neto'),
+        q('cuidadora', 'Cuidadora', 'pela cuidadora'),
+        q('cuidador', 'Cuidador', 'pelo cuidador'),
+        O('outro', 'Outro', '[outro]', campos({ outro: txt('Quem (ex.: pela vizinha)') }))
       ] }
-    ], { sep: 'lista' });
+    ], { continua: true });
+  }
+
+  /*
+   * Diurese: via (1 opção) + alterações (várias) + aspecto, na mesma frase:
+   * "Diurese por SVD, 300 mL/24h, com oligúria e hematúria, de aspecto concentrado."
+   * frasePadrao: usada quando via, alterações e aspecto estão todos no padrão.
+   */
+  function gruposDiurese(padraoVia, frasePadrao) {
+    function vol(antes) {
+      return { tipo: 'numero', rotulo: 'Volume', unidade: 'mL/24h', opcional: true, antes: antes || ', ', depois: ' mL/24h' };
+    }
+    function via(id, rotulo, frase, mais, antesVol) {
+      return O(id, rotulo, frase + '[volume]', mix(id === padraoVia ? P : {},
+        campos(Object.assign({}, mais || {}, { volume: vol(antesVol) }))));
+    }
+    return [
+      { id: 'diurese', rotulo: 'Diurese', fraseQuandoPadrao: frasePadrao, opcoes: [
+        via('espontanea', 'Espontânea', 'diurese espontânea'),
+        via('svd', 'SVD', 'diurese por SVD'),
+        via('alivio', 'Sondagem de alívio', 'diurese por sondagem vesical de alívio'),
+        via('nefro', 'Nefrostomia', 'diurese por nefrostomia[lado]', { lado: opc('Lado', ' ') }),
+        via('cisto', 'Cistostomia', 'diurese por cistostomia'),
+        via('hd', 'Hemodiálise', 'em hemodiálise', null, ', diurese residual de ')
+      ], caixas: [
+        O('fralda', 'Em fralda', 'em fralda')
+      ] },
+      { id: 'caract', rotulo: 'Alterações', junto: ', ', prefixo: 'com ', caixas: [
+        O('oliguria', 'Oligúria', 'oligúria'),
+        O('anuria', 'Anúria', 'anúria', G),
+        O('poliuria', 'Poliúria', 'poliúria'),
+        O('disuria', 'Disúria', 'disúria', S),
+        O('hematuria', 'Hematúria', 'hematúria', S),
+        O('coluria', 'Colúria', 'colúria'),
+        O('retencao', 'Retenção', 'retenção urinária', S),
+        O('outra', 'Outra', '[outra]', campos({ outra: txt('Alteração') }))
+      ] },
+      { id: 'aspecto', rotulo: 'Aspecto', junto: ', ', opcoes: [
+        O('nao', 'Não citar', '', P),
+        O('claro', 'Clara', 'de aspecto claro'),
+        O('concentrado', 'Concentrada', 'de aspecto concentrado'),
+        O('turvo', 'Turva', 'de aspecto turvo'),
+        O('hematurico', 'Hematúrica', 'de aspecto hematúrico'),
+        O('colurico', 'Colúrica', 'de aspecto colúrico'),
+        O('outro', 'Outro', 'de aspecto [aspecto]', campos({ aspecto: txt('Aspecto') }))
+      ] }
+    ];
+  }
+
+  /* Texto livre logo após as intercorrências; vazio some do texto. */
+  function avaliacao() {
+    return simples('aval', 'Avaliação', [
+      O('texto', 'Avaliação', '[texto]', mix(P, campos({ texto: { tipo: 'textoLongo', rotulo: '', opcional: true } })))
+    ], { textoLivre: false, omitir: false });
+  }
+
+  /* Último item: "Segue internado por ..." (some se nenhum motivo) ou frase de alta. */
+  function permanencia() {
+    return composto('perm', 'Permanência / alta', [
+      { id: 'sit', rotulo: 'Situação', opcoes: [
+        O('segue', 'Segue internado', 'segue internad{o|a}', P),
+        O('alta', 'Apto para alta', 'sem mais pendências, paciente apt{o|a} para alta hospitalar')
+      ] },
+      { id: 'motivos', rotulo: 'Motivo', junto: ' por ', obrigatorio: true, mostrarSe: { grupo: 'sit', opcao: 'segue' }, caixas: [
+        O('atb', 'ATB EV', 'antibioticoterapia endovenosa'),
+        O('compensacao', 'Compensação clínica', 'compensação clínica'),
+        O('dor', 'Controle álgico', 'controle álgico'),
+        O('investigacao', 'Investigação', 'investigação diagnóstica'),
+        O('exames', 'Pendência de exames', 'pendência de exames'),
+        O('procedimento', 'Pendência de procedimento', 'pendência de procedimento'),
+        O('parecer', 'Pendência de parecer', 'pendência de parecer de [especialidade]', campos({ especialidade: txt('Especialidade') })),
+        O('social', 'Pendência social', 'pendência social'),
+        O('outro', 'Outro', '[motivo]', campos({ motivo: txt('Motivo') }))
+      ] }
+    ], { textoLivre: true, omitir: true });
   }
 
   function hemodinamica() {
@@ -99,29 +161,6 @@
       O('hipotensao', 'Hipotensão', 'Evolui com hipotensão, responsiva a volume.', G),
       O('hipertenso', 'Hipertenso', 'Evolui hipertens{o|a}, em ajuste de anti-hipertensivos.')
     ]);
-  }
-
-  /* vm: true acrescenta IOT/VM (sala de emergência); "Não citar" serve para o paciente em VM. */
-  function respiratorio(vm) {
-    var padrao = [
-      O('eupneico', 'Eupneico', 'paciente eupneic{o|a}', P),
-      O('dispneico', 'Dispneico', 'paciente dispneic{o|a}', SG),
-      O('taquipneico', 'Taquipneico', 'paciente taquipneic{o|a}', G)
-    ];
-    if (vm) padrao.push(O('nao', 'Não citar', ''));
-    var extra = vm ? [O('vm', 'IOT/VM', 'em VM via TOT, modo [modo], FiO2 [fio2]%, PEEP [peep] cmH2O',
-      mix(G, campos({ modo: txt('Modo'), fio2: num('FiO2', '%'), peep: num('PEEP', 'cmH2O') })))] : [];
-    return composto('resp', 'Respiratório', [
-      { id: 'padrao', rotulo: 'Padrão', opcoes: padrao },
-      { id: 'suporte', rotulo: 'Suporte', opcoes: [
-        O('aa', 'Ar ambiente', 'em ar ambiente', P),
-        O('cn', 'Cânula nasal', 'em uso de cânula nasal a [o2] L/min', campos({ o2: num('O2', 'L/min') })),
-        O('venturi', 'Venturi', 'em uso de máscara de Venturi a [fio2]%', campos({ fio2: num('FiO2', '%') })),
-        O('mnr', 'Não reinalante', 'em uso de máscara não reinalante a [o2] L/min', mix(G, campos({ o2: num('O2', 'L/min') }))),
-        O('cnaf', 'CNAF', 'em uso de CNAF, FiO2 [fio2]%, fluxo [fluxo] L/min', mix(G, campos({ fio2: num('FiO2', '%'), fluxo: num('Fluxo', 'L/min') }))),
-        O('vni', 'VNI', 'em VNI intermitente', G)
-      ].concat(extra) }
-    ], { sep: ' ' });
   }
 
   function nauseasVomitos(vazio) {
@@ -142,12 +181,9 @@
     ]);
   }
 
-  function febreAtb() {
-    return composto('febre', 'Febre e ATB', [
-      { id: 'febre', rotulo: 'Febre', opcoes: [
-        O('afebril', 'Afebril', 'afebril', P),
-        O('febril', 'Febril', 'febril no período, pico de [pico] °C', campos({ pico: num('Pico', '°C') }))
-      ] },
+  /* Febre saiu da evolução (está no exame físico); fica só o antibiótico. */
+  function antibioticos() {
+    return composto('atb', 'Antibióticos', [
       { id: 'atb', rotulo: 'ATB', opcoes: [
         O('sem', 'Sem ATB', 'sem uso de ATB', P),
         O('com', 'Em uso', 'em uso de [atbs]', campos({ atbs: {
@@ -159,7 +195,7 @@
           }
         } }))
       ] }
-    ], { sep: ', ' });
+    ]);
   }
 
   function sono() {
@@ -188,17 +224,11 @@
   function gravidade() {
     return simples('grav', 'Gravidade', [
       O('sem', 'Sem sinais de gravidade', 'Sem sinais de gravidade ou instabilidade.', P)
-    ], { nota: 'Controlado pelas regras R3 a R6. Pode ser omitido à mão.' });
+    ], { nota: 'Controlado pelas regras R3 a R5. Pode ser omitido à mão.' });
   }
 
   function diureseSimples() {
-    return simples('diur', 'Diurese', [
-      O('presente', 'Presente', 'Diurese presente.', P),
-      O('svd', 'Por SVD', 'Diurese por SVD, [volume] mL/24h.', campos({ volume: num('Volume', 'mL/24h') })),
-      O('nefro', 'Nefrostomia', 'Diurese por nefrostomia, [volume] mL/24h.', campos({ volume: num('Volume', 'mL/24h') })),
-      O('oliguria', 'Oligúria', 'Oligúria, [volume] mL/24h.', campos({ volume: num('Volume', 'mL/24h') })),
-      O('disuria', 'Disúria', 'Diurese presente, com disúria.', S)
-    ]);
+    return composto('diur', 'Diurese', gruposDiurese('espontanea', 'diurese presente'));
   }
 
   // ---------- regras ----------
@@ -208,8 +238,7 @@
     return [
       R('R3', { tipo: 'gravidade' }, { tipo: 'ocultar', item: 'grav' }),
       R('R4', { tipo: 'naoPadrao', item: 'hemo' }, { tipo: 'ocultar', item: 'grav' }),
-      R('R5', { tipo: 'naoPadrao', item: 'interc' }, { tipo: 'ocultar', item: 'grav' }),
-      R('R6', { tipo: 'opcao', item: 'febre', grupo: 'febre', opcao: 'febril' }, { tipo: 'ocultar', item: 'grav' })
+      R('R5', { tipo: 'naoPadrao', item: 'interc' }, { tipo: 'ocultar', item: 'grav' })
     ];
   }
 
@@ -222,10 +251,10 @@
         O('poltrona', 'Poltrona', 'Encontro paciente em poltrona.'),
         O('isolamento', 'Isolamento', 'Encontro paciente em leito de isolamento.')
       ]),
-      estadoGeral(),
+      acompanhante(),
       hemodinamica(),
-      respiratorio(),
       intercorrencias('nas últimas 24h'),
+      avaliacao(),
       composto('dieta', 'Dieta', [
         { id: 'aceit', rotulo: 'Dieta', opcoes: [
           O('boa', 'Boa aceitação VO', 'Boa aceitação de dieta VO', P),
@@ -236,16 +265,7 @@
         ] },
         nauseasVomitos('sem episódios de náuseas ou vômitos')
       ], { sep: ', ' }),
-      composto('diur', 'Diurese e dejeções', [
-        { id: 'diurese', rotulo: 'Diurese', opcoes: [
-          O('presente', 'Presente', 'diurese dita presente e sem alterações', P),
-          O('svd', 'Por SVD', 'diurese por SVD, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
-          O('nefro', 'Nefrostomia', 'diurese por nefrostomia, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
-          O('oliguria', 'Oligúria', 'oligúria, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
-          O('disuria', 'Disúria', 'diurese presente, com disúria', S)
-        ], caixas: [
-          O('fralda', 'Em fralda', 'em fralda')
-        ] },
+      composto('diur', 'Diurese e dejeções', [].concat(gruposDiurese('espontanea', 'diurese dita presente e sem alterações'), [
         { id: 'dejecoes', rotulo: 'Dejeções', opcoes: [
           O('presentes', 'Presentes', 'dejeções ditas presentes e sem alterações[aspecto]', mix(P, campos({ aspecto: ASPECTO() }))),
           O('ausentes', 'Ausentes', 'dejeções ausentes há [dias] dias', campos({ dias: num('Dias') })),
@@ -256,12 +276,13 @@
         ], caixas: [
           O('fralda', 'Em fralda', 'em fralda')
         ] }
-      ], { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes e sem alterações.' }),
+      ]), { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes e sem alterações.' }),
       deambulacao(),
-      febreAtb(),
+      antibioticos(),
       sono(),
       gravidade(),
-      queixas()
+      queixas(),
+      permanencia()
     ],
     regras: [R1()].concat(regrasGravidade())
   };
@@ -270,23 +291,12 @@
     id: 'uti', nome: 'UTI',
     itens: [
       simples('local', 'Local', [O('uti', 'Leito de UTI', 'Encontro paciente em leito de UTI.', P)]),
-      simples('sedacao', 'Sedação/RASS', [
-        O('continua', 'Sedação contínua', 'Sob sedação contínua com [farmacos], RASS [rass].', mix(P, campos({ farmacos: txt('Fármacos'), rass: num('RASS') }))),
-        O('sem', 'Sem sedação', 'Sem sedação, acordad{o|a} e contactuante.'),
-        O('desmame', 'Em desmame', 'Sedação em desmame, RASS [rass].', campos({ rass: num('RASS') }))
-      ]),
+      acompanhante(true),
       simples('hemo', 'Hemodinâmica/DVA', [
         O('semdva', 'Sem DVA', 'Sem DVA.', P),
         O('nora', 'Noradrenalina', 'Em uso de noradrenalina a [dose] mcg/kg/min.', mix(G, campos({ dose: num('Dose', 'mcg/kg/min') }))),
         O('outra', 'Outra DVA', 'Em uso de [dva] a [dose] [unidade].', mix(G, campos({ dva: txt('DVA'), dose: num('Dose'), unidade: txt('Unidade') }))),
         O('desmame', 'DVA em desmame', 'DVA em desmame.')
-      ]),
-      simples('vent', 'Suporte ventilatório', [
-        O('vm', 'VM', 'Em VM, modo [modo], FiO2 [fio2]%, PEEP [peep] cmH2O.', mix(P, campos({ modo: txt('Modo'), fio2: num('FiO2', '%'), peep: num('PEEP', 'cmH2O') }))),
-        O('vni', 'VNI', 'Em VNI intermitente.', G),
-        O('cnaf', 'CNAF', 'Em uso de CNAF, FiO2 [fio2]%, fluxo [fluxo] L/min.', mix(G, campos({ fio2: num('FiO2', '%'), fluxo: num('Fluxo', 'L/min') }))),
-        O('cn', 'CN', 'Em uso de O2 por CN a [o2] L/min.', campos({ o2: num('O2', 'L/min') })),
-        O('aa', 'AA', 'Respira confortavelmente em AA.')
       ]),
       simples('dieta', 'Dieta', [
         O('sne', 'SNE', 'Dieta enteral por SNE a [vazao] mL/h, com boa tolerância.', mix(P, campos({ vazao: num('Vazão', 'mL/h') }))),
@@ -299,29 +309,13 @@
         O('protocolo', 'Insulina protocolo', 'Glicemias em controle com insulina regular conforme protocolo.'),
         O('continua', 'Insulina contínua', 'Em insulina contínua a [dose] UI/h.', campos({ dose: num('Dose', 'UI/h') }))
       ]),
-      composto('diur', 'Diurese e BH', [
-        { id: 'diurese', rotulo: 'Diurese', opcoes: [
-          O('svd', 'Por SVD', 'diurese por SVD, [volume] mL/24h', mix(P, campos({ volume: num('Volume', 'mL/24h') }))),
-          O('espontanea', 'Espontânea', 'diurese espontânea, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
-          O('nefro', 'Nefrostomia', 'diurese por nefrostomia, [volume] mL/24h', campos({ volume: num('Volume', 'mL/24h') })),
-          O('hd', 'Hemodiálise', 'em hemodiálise')
-        ] },
+      composto('diur', 'Diurese e BH', gruposDiurese('svd').concat([
         { id: 'bh', rotulo: 'BH', opcoes: [
           O('bh', 'BH', 'BH [bh] mL/24h', mix(P, campos({ bh: txt('BH (+/-)', 'mL/24h') }))),
           O('nao', 'Não citar', '')
         ] }
-      ], { sep: ', ' }),
-      composto('disp', 'Dispositivos', [
-        { id: 'disp', rotulo: 'Dispositivos', prefixo: 'Dispositivos: ', juntar: 'virgula', vazio: 'Sem dispositivos invasivos', caixas: [
-          O('cvc', 'CVC', 'CVC em [sitio] (D[dia])', mix(P, campos({ sitio: txt('Sítio CVC'), dia: num('Dia') }))),
-          O('pai', 'PAI', 'PAI em [sitio] (D[dia])', campos({ sitio: txt('Sítio PAI'), dia: num('Dia') })),
-          O('svd', 'SVD', 'SVD (D[dia])', mix(P, campos({ dia: num('Dia SVD') }))),
-          O('dreno', 'Dreno', 'dreno [tipo], débito [debito] mL/24h', campos({ tipo: txt('Tipo de dreno'), debito: num('Débito', 'mL/24h') })),
-          O('tot', 'TOT', 'TOT', P),
-          O('tqt', 'TQT', 'TQT')
-        ] }
-      ]),
-      febreAtb(),
+      ]), { sep: ', ' }),
+      antibioticos(),
       composto('profilaxia', 'Profilaxias', [
         { id: 'tev', rotulo: 'TEV', opcoes: [
           O('farmaco', 'Farmacológica', 'profilaxia de TEV com [farmaco]', mix(P, campos({ farmaco: txt('Fármaco TEV') }))),
@@ -338,11 +332,9 @@
         O('pos', 'CAM-ICU positivo', 'CAM-ICU positivo.', S),
         O('na', 'Não aplicável', 'CAM-ICU não aplicável (RASS ≤ -4).')
       ]),
-      simples('lpp', 'Lesão por pressão', [
-        O('sem', 'Sem LPP', 'Sem LPP.', P),
-        O('com', 'Com LPP', 'LPP estágio [estagio] em [local].', campos({ estagio: num('Estágio'), local: txt('Local') }))
-      ]),
-      intercorrencias('nas últimas 24h')
+      intercorrencias('nas últimas 24h'),
+      avaliacao(),
+      permanencia()
     ],
     regras: []
   };
@@ -356,10 +348,10 @@
         O('corredor', 'Corredor', 'Encontro paciente em corredor do PS.'),
         O('maca', 'Maca', 'Encontro paciente em maca do PS.')
       ]),
-      estadoGeral(),
+      acompanhante(),
       hemodinamica(),
-      respiratorio(),
       intercorrencias('desde a admissão'),
+      avaliacao(),
       composto('dieta', 'Dieta', [
         { id: 'tipo', rotulo: 'Dieta', opcoes: [
           O('vo', 'VO liberada', 'Em dieta VO liberada', P),
@@ -381,7 +373,8 @@
           O('vaga', 'Vaga em enfermaria', 'vaga em enfermaria', P),
           O('vagauti', 'Vaga em UTI', 'vaga em UTI')
         ] }
-      ])
+      ]),
+      permanencia()
     ],
     regras: []
   };
@@ -393,33 +386,17 @@
         O('monit', 'Sala de emergência', 'Encontro paciente em sala de emergência, em monitorização multiparamétrica contínua.', P),
         O('sem', 'Sem monitor', 'Encontro paciente em sala de emergência.')
       ]),
-      simples('neuro', 'Neurológico', [
-        O('g15', 'Glasgow 15', 'Glasgow 15, pupilas isocóricas e fotorreagentes.', P),
-        O('glasgow', 'Glasgow', 'Glasgow [gcs], pupilas [pupilas].', mix(G, campos({ gcs: num('Glasgow', '/15'), pupilas: txt('Pupilas') }))),
-        O('sedado', 'Sedado', 'Sob sedação com [farmacos], RASS [rass].', campos({ farmacos: txt('Fármacos'), rass: num('RASS') }))
-      ]),
-      estadoGeral(),
+      acompanhante(true),
       hemodinamica(),
-      respiratorio(true),
       intercorrencias('desde a admissão'),
-      composto('disp', 'Dispositivos', [
-        { id: 'disp', rotulo: 'Dispositivos', prefixo: 'Dispositivos: ', juntar: 'virgula', vazio: 'Sem dispositivos invasivos', caixas: [
-          O('avp', 'AVP', 'AVP', P),
-          O('cvc', 'CVC', 'CVC em [sitio]', campos({ sitio: txt('Sítio CVC') })),
-          O('pai', 'PAI', 'PAI em [sitio]', campos({ sitio: txt('Sítio PAI') })),
-          O('svd', 'SVD', 'SVD'),
-          O('sng', 'SNG', 'SNG'),
-          O('tot', 'TOT', 'TOT'),
-          O('dreno', 'Dreno', 'dreno [tipo]', campos({ tipo: txt('Tipo de dreno') }))
-        ] }
-      ]),
+      avaliacao(),
       simples('dieta', 'Dieta', [
         O('zero', 'Dieta zero', 'Em dieta zero.', P),
         O('vo', 'VO liberada', 'Em dieta VO liberada.'),
         O('sne', 'SNE', 'Dieta por SNE a [vazao] mL/h.', campos({ vazao: num('Vazão', 'mL/h') }))
       ]),
       diureseSimples(),
-      febreAtb(),
+      antibioticos(),
       composto('situacao', 'Situação', [
         { id: 'aguarda', rotulo: 'Aguarda', prefixo: 'Aguarda ', vazio: '', caixas: [
           O('vagauti', 'Vaga em UTI', 'vaga em UTI', P),
@@ -429,7 +406,8 @@
           O('vaga', 'Vaga em enfermaria', 'vaga em enfermaria')
         ] }
       ]),
-      queixas()
+      queixas(),
+      permanencia()
     ],
     regras: [R1()]
   };
@@ -440,10 +418,10 @@
       simples('dpo', 'DPO e cirurgia', [
         O('dpo', 'DPO', 'Encontro paciente em [dpo]º DPO de [cirurgia].', mix(P, campos({ dpo: num('DPO', 'º'), cirurgia: txt('Cirurgia') })))
       ]),
-      estadoGeral(),
+      acompanhante(),
       hemodinamica(),
-      respiratorio(),
       intercorrencias('nas últimas 24h'),
+      avaliacao(),
       simples('dor', 'Dor', [
         O('controlada', 'Controlada', 'Dor controlada com analgesia prescrita.', P),
         O('parcial', 'Parcial', 'Dor parcialmente controlada com analgesia prescrita.', S),
@@ -454,10 +432,6 @@
         O('hiperemia', 'Hiperemia', 'FO com hiperemia perincisional.'),
         O('secrecao', 'Secreção', 'FO com secreção [aspecto].', campos({ aspecto: txt('Aspecto') })),
         O('deiscencia', 'Deiscência', 'FO com deiscência.', G)
-      ]),
-      simples('drenos', 'Drenos', [
-        O('nao', 'Sem dreno / não citar', '', P),
-        O('dreno', 'Dreno', 'Dreno com débito de [debito] mL/24h, aspecto [aspecto].', campos({ debito: num('Débito', 'mL/24h'), aspecto: txt('Aspecto (seroso/hemático/purulento)') }))
       ]),
       composto('dieta', 'Dieta', [
         { id: 'aceit', rotulo: 'Dieta', opcoes: [
@@ -475,13 +449,14 @@
       ]),
       diureseSimples(),
       deambulacao(),
-      febreAtb(),
+      antibioticos(),
       simples('tev', 'Profilaxia de TEV', [
         O('nao', 'Não citar', '', P),
         O('farmaco', 'Farmacológica', 'Profilaxia de TEV com [farmaco].', campos({ farmaco: txt('Fármaco') })),
         O('mecanica', 'Mecânica', 'Profilaxia de TEV mecânica.')
       ]),
-      queixas()
+      queixas(),
+      permanencia()
     ],
     regras: [R1()]
   };
@@ -493,6 +468,7 @@
         O('exclusivos', 'Paliativos exclusivos', 'Encontro paciente em leito de enfermaria, em cuidados paliativos exclusivos.', P),
         O('nexclusivos', 'Paliativos', 'Encontro paciente em leito de enfermaria, em cuidados paliativos.')
       ]),
+      acompanhante(),
       simples('conforto', 'Conforto', [
         O('confortavel', 'Confortável', 'Confortável no leito.', P),
         O('desconfortavel', 'Desconfortável', 'Desconfortável no leito.', S),
@@ -521,14 +497,7 @@
         O('sem', 'Sem aceitação', 'Sem aceitação de dieta.'),
         O('sne', 'SNE', 'Em dieta por SNE a [vazao] mL/h.', campos({ vazao: num('Vazão', 'mL/h') }))
       ]),
-      composto('diur', 'Diurese e dejeções', [
-        { id: 'diurese', rotulo: 'Diurese', opcoes: [
-          O('presente', 'Presente', 'diurese presente', P),
-          O('nefro', 'Nefrostomia', 'diurese por nefrostomia'),
-          O('oliguria', 'Oligúria', 'oligúria')
-        ], caixas: [
-          O('fralda', 'Em fralda', 'em fralda')
-        ] },
+      composto('diur', 'Diurese e dejeções', [].concat(gruposDiurese('espontanea', 'diurese presente'), [
         { id: 'dejecoes', rotulo: 'Dejeções', opcoes: [
           O('presentes', 'Presentes', 'dejeções presentes[aspecto]', mix(P, campos({ aspecto: ASPECTO() }))),
           O('ausentes', 'Ausentes', 'dejeções ausentes há [dias] dias', campos({ dias: num('Dias') })),
@@ -539,7 +508,7 @@
         ], caixas: [
           O('fralda', 'Em fralda', 'em fralda')
         ] }
-      ], { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes.' }),
+      ]), { sep: '. ', fraseQuandoPadrao: 'Diurese e dejeções ditas presentes.' }),
       simples('delirium', 'Delirium/agitação', [
         O('sem', 'Sem delirium', 'Sem sinais de delirium.', P),
         O('hipoativo', 'Hipoativo', 'Com sinais de delirium hipoativo.', S),
@@ -551,7 +520,9 @@
         O('ausente', 'Ausente', 'Família ausente no período.'),
         O('ciente', 'Ciente do prognóstico', 'Família presente e ciente do prognóstico.')
       ]),
-      intercorrencias('nas últimas 24h')
+      intercorrencias('nas últimas 24h'),
+      avaliacao(),
+      permanencia()
     ],
     regras: []
   };

@@ -95,15 +95,42 @@
    *   data                  -> AAAA-MM-DD, sai como DD/MM
    *   diaDe (de: 'campo')   -> calculado: dia de tratamento desde a data do campo "de"
    *   lista (frase, campos) -> várias entradas, cada uma montada com a sua frase
+   *   textoLongo            -> igual a texto, mas a tela mostra uma caixa maior
+   *   escolha (opcoes[])    -> botões dentro de uma lista; guarda o id, sai a frase da opção
+   *   sugestoes: [...]      -> texto com sugestões prontas (a tela mostra uma lista ao digitar)
+   *   soma (de: [campos])   -> calculado: soma dos campos (ex.: Glasgow = AO + RV + RM)
+   *   comum: true           -> o valor é do grupo, não da opção (não se perde ao trocar de opção)
+   *   exige: true           -> se este campo estiver vazio, a frase inteira da opção some
+   *   antesSe {campo,texto} -> troca o "antes" quando outro campo da mesma frase está preenchido
+   *   lista: juntar (separador próprio), generoDe (campo escolha cuja opção tem fem: true ->
+   *          concordância {o|a} da entrada pelo dispositivo), opcional (lista vazia some)
    *   opcional: true        -> vazio some do texto (em vez de "__"); "antes" vai antes do valor
+   *                            e "depois" vai depois dele (ex.: unidade)
    */
+  function acharEscolha(meta, id) {
+    var ops = (meta && meta.opcoes) || [];
+    for (var i = 0; i < ops.length; i++) if (ops[i].id === id) return ops[i];
+    return null;
+  }
+
   function textoCampo(meta, obter, nome, sexo) {
     var bruto = obter(nome);
+    if (meta.tipo === 'escolha') {
+      var op = acharEscolha(meta, bruto);
+      bruto = op ? genero(op.frase != null ? op.frase : op.rotulo, sexo) : '';
+    }
+    if (meta.tipo === 'soma') {
+      var nums = (meta.de || []).map(function (n) { return parseFloat(String(obter(n) || '').replace(',', '.')); });
+      bruto = nums.length && nums.every(function (x) { return !isNaN(x); })
+        ? String(nums.reduce(function (a, b) { return a + b; }, 0)) : '';
+    }
     if (meta.tipo === 'data') bruto = dataBR(bruto);
     else if (meta.tipo === 'diaDe') bruto = diaDesde(obter(meta.de));
     var v = limpa(iso(bruto || ''));
     if (!v) return meta.opcional ? '' : MARCA;
-    return meta.antes ? iso(genero(meta.antes, sexo)) + v : v;
+    var antes = meta.antes;
+    if (meta.antesSe && limpa(iso(obter(meta.antesSe.campo) || ''))) antes = meta.antesSe.texto;
+    return (antes ? iso(genero(antes, sexo)) : '') + v + (meta.depois ? iso(meta.depois) : '');
   }
 
   function preencher(frase, sexo, metas, obter, st, prefixo) {
@@ -112,16 +139,42 @@
       var meta = metas[nome] || {};
       if (meta.tipo === 'lista') {
         var partes = entradas(st, prefixo + nome).map(function (e) {
-          return limpa(preencher(meta.frase || '', sexo, meta.campos, function (n) { return e[n]; }));
+          var sx = sexo;
+          if (meta.generoDe) {
+            var op = acharEscolha((meta.campos || {})[meta.generoDe], e[meta.generoDe]);
+            sx = op && op.fem ? 'F' : 'M';
+          }
+          return limpa(preencher(meta.frase || '', sx, meta.campos, function (n) { return e[n]; }));
         }).filter(Boolean);
-        return lista(partes) || MARCA;
+        if (!partes.length) return meta.opcional ? '' : MARCA;
+        return meta.juntar ? partes.join(meta.juntar) : lista(partes);
       }
       return textoCampo(meta, obter, nome, sexo);
     });
   }
 
+  /* Chave do valor de um campo no estado do item: "grupo.opção.campo" (ou "grupo.campo" se comum). */
+  function chaveCampo(prefixo, nome, meta) {
+    return (meta && meta.comum ? prefixo.replace(/[^.]*\.$/, '') : prefixo) + nome;
+  }
+
   function render(frase, st, prefixo, sexo, metas) {
-    return preencher(frase, sexo, metas, function (n) { return st.campos[prefixo + n]; }, st, prefixo);
+    metas = metas || {};
+    var obter = function (n) { return st.campos[chaveCampo(prefixo, n, metas[n])]; };
+    var falta = Object.keys(metas).some(function (n) { return metas[n].exige && !limpa(iso(obter(n) || '')); });
+    if (falta) return '';
+    return preencher(frase, sexo, metas, obter, st, prefixo);
+  }
+
+  /* Frase de uma opção. Opção com "unir": cada campo vira um pedaço; os vazios somem. */
+  function textoOpcao(g, o, st, sexo) {
+    var pref = g.id + '.' + o.id + '.';
+    if (o.unir) {
+      return camposDaFrase(o.frase).map(function (n) {
+        return limpa(render('[' + n + ']', st, pref, sexo, o.campos));
+      }).filter(Boolean).join(o.unir);
+    }
+    return limpa(render(o.frase, st, pref, sexo, o.campos));
   }
 
   function entradas(st, chave) {
@@ -131,6 +184,13 @@
 
   // ---------- Estado ----------
   function estadoVazio() { return { livre: null, omitido: false, sel: {}, marc: {}, campos: {}, listas: {} }; }
+
+  /* Estado ao abrir: item com omitidoPadrao (ex.: GU no exame físico) já vem omitido. */
+  function estadoInicial(item) {
+    var s = estadoVazio();
+    if (item && item.omitidoPadrao) s.omitido = true;
+    return s;
+  }
 
   function copiaEstado(s) {
     s = s || estadoVazio();
@@ -160,22 +220,44 @@
   function opcionalPreenchido(g, o, st) {
     var c = o && o.campos;
     if (!c) return false;
+    var pref = g.id + '.' + o.id + '.';
     return Object.keys(c).some(function (n) {
-      return c[n].opcional && limpa(iso(st.campos[g.id + '.' + o.id + '.' + n] || ''));
+      if (!c[n].opcional) return false;
+      if (c[n].tipo === 'lista') {
+        return entradas(st, pref + n).some(function (e) {
+          return Object.keys(e).some(function (k) { return limpa(iso(e[k] || '')); });
+        });
+      }
+      return limpa(iso(st.campos[chaveCampo(pref, n, c[n])] || ''));
     });
   }
 
-  function gruposPadrao(item, st) {
-    return item.grupos.every(function (g) {
-      if ((g.opcoes || []).length) {
-        var o = selDe(g, st);
-        if (o !== padraoDe(g) || opcionalPreenchido(g, o, st)) return false;
-      }
-      return (g.caixas || []).every(function (cx) {
-        var on = marcado(g, st, cx);
-        return on === !!cx.padrao && !(on && opcionalPreenchido(g, cx, st));
-      });
+  function grupoPadrao(g, st) {
+    if ((g.opcoes || []).length) {
+      var o = selDe(g, st);
+      if (o !== padraoDe(g) || opcionalPreenchido(g, o, st)) return false;
+    }
+    return (g.caixas || []).every(function (cx) {
+      var on = marcado(g, st, cx);
+      return on === !!cx.padrao && !(on && opcionalPreenchido(g, cx, st));
     });
+  }
+
+  /* Grupo com mostrarSe { grupo, opcao } só existe quando aquele outro grupo está nessa opção. */
+  function grupoVisivel(item, g, st) {
+    var c = g.mostrarSe;
+    if (!c) return true;
+    var ref = acharGrupo(item, c.grupo);
+    var o = ref && selDe(ref, st);
+    return !!o && o.id === c.opcao;
+  }
+
+  function gruposVisiveis(item, st) {
+    return item.grupos.filter(function (g) { return grupoVisivel(item, g, st); });
+  }
+
+  function gruposPadrao(item, st) {
+    return gruposVisiveis(item, st).every(function (g) { return grupoPadrao(g, st); });
   }
 
   function itemPadrao(item, st) { return st.livre === null && gruposPadrao(item, st); }
@@ -216,7 +298,7 @@
       return m.itens.some(function (it) {
         var st = estados[it.id];
         if (!itemAtivo(st)) return false;
-        return it.grupos.some(function (g) {
+        return gruposVisiveis(it, st).some(function (g) {
           var o = selDe(g, st);
           if (o && o[flag]) return true;
           return (g.caixas || []).some(function (cx) { return cx[flag] && marcado(g, st, cx); });
@@ -246,7 +328,7 @@
   function aplicarRegras(m, estadosUsuario) {
     var usuario = {}, efetivo = {};
     m.itens.forEach(function (it) {
-      usuario[it.id] = estadosUsuario[it.id] || estadoVazio();
+      usuario[it.id] = estadosUsuario[it.id] || estadoInicial(it);
       efetivo[it.id] = copiaEstado(usuario[it.id]);
     });
     var regras = (m.regras || []).filter(function (r) { return r.ativa !== false && regraValida(m, r); });
@@ -280,8 +362,7 @@
   function textoGrupo(g, st, sexo) {
     var partes = [];
     if ((g.opcoes || []).length) {
-      var o = selDe(g, st);
-      var t = limpa(render(o.frase, st, g.id + '.' + o.id + '.', sexo, o.campos));
+      var t = textoOpcao(g, selDe(g, st), st, sexo);
       if (t) partes.push(t);
     }
     if ((g.caixas || []).length) {
@@ -290,7 +371,8 @@
         .map(function (cx) { return limpa(render(cx.frase, st, g.id + '.' + cx.id + '.', sexo, cx.campos)); })
         .filter(Boolean);
       if (marcadas.length) {
-        partes.push(iso(genero(g.prefixo || '', sexo)) + (g.juntar === 'virgula' ? marcadas.join(', ') : lista(marcadas)));
+        var sepCx = g.juntar === 'virgula' ? ', ' : g.juntar;
+        partes.push(iso(genero(g.prefixo || '', sexo)) + (sepCx ? marcadas.join(sepCx) : lista(marcadas)));
       } else if (g.vazio) {
         var v = limpa(render(g.vazio, st, g.id + '.vazio.', sexo));
         if (v) partes.push(v);
@@ -307,7 +389,38 @@
     if (item.fraseQuandoPadrao && gruposPadrao(item, st)) {
       return finaliza(render(item.fraseQuandoPadrao, st, 'item.', sexo));
     }
-    var partes = item.grupos.map(function (g) { return textoGrupo(g, st, sexo); }).filter(Boolean);
+    /*
+     * Grupos com "junto" (texto) continuam a frase do grupo anterior, ligados por esse texto.
+     * Um grupo com fraseQuandoPadrao abre um bloco (até o próximo grupo com fraseQuandoPadrao ou
+     * o fim da cadeia); se o bloco todo está no padrão, sai só essa frase (ex.: "CHAAA").
+     * Grupo "obrigatorio" vazio apaga a cadeia inteira.
+     */
+    var gs = gruposVisiveis(item, st), partes = [];
+    for (var i = 0; i < gs.length; i++) {
+      var j = i + 1;
+      while (j < gs.length && gs[j].junto != null) j++;
+      var cadeia = gs.slice(i, j);
+      i = j - 1;
+      var t = '', falta = false, k = 0;
+      while (k < cadeia.length) {
+        var fim = k + 1;
+        if (cadeia[k].fraseQuandoPadrao) {
+          while (fim < cadeia.length && !cadeia[fim].fraseQuandoPadrao) fim++;
+        }
+        var bloco = cadeia.slice(k, fim), pecas;
+        if (cadeia[k].fraseQuandoPadrao && bloco.every(function (g) { return grupoPadrao(g, st); })) {
+          pecas = [{ g: cadeia[k], t: limpa(render(cadeia[k].fraseQuandoPadrao, st, cadeia[k].id + '.padrao.', sexo)) }];
+        } else {
+          pecas = bloco.map(function (g) { return { g: g, t: textoGrupo(g, st, sexo) }; });
+        }
+        pecas.forEach(function (p) {
+          if (!p.t) { if (p.g.obrigatorio) falta = true; return; }
+          t = t ? t + iso(p.g.junto || '') + p.t : p.t;
+        });
+        k = fim;
+      }
+      if (t && !falta) partes.push(t);
+    }
     if (!partes.length) return '';
     var sep = item.sep == null ? ', ' : item.sep;
     if (sep === 'lista') return finaliza(lista(partes));
@@ -332,15 +445,37 @@
       if (st.omitido) return;
       var t = textoItem(it, st, sexo);
       if (!t) return;
-      partes.push({ item: it.id, texto: t, alterado: !itemPadrao(it, st) });
+      var p = { item: it.id, titulo: it.titulo, texto: t, alterado: !itemPadrao(it, st), antes: ' ' };
+      // item "continua": continua a frase do item anterior (", acompanhado.")
+      var ant = partes[partes.length - 1];
+      if (it.continua && ant) {
+        ant.texto = ant.texto.replace(/\.$/, '');
+        if (!/^.\p{Lu}/u.test(t)) p.texto = t.charAt(0).toLocaleLowerCase('pt-BR') + t.slice(1);
+        p.antes = ', ';
+      }
+      partes.push(p);
     });
-    var bruto = partes.map(function (p) { return p.texto; }).join(' ');
+    if (modelo.linhas) return gerarLinhas(partes, r);
+    var bruto = partes.map(function (p, i) { return (i ? p.antes : '') + p.texto; }).join('');
     // Passo 6: saída final só com ISO-8859-1, parágrafo único
     var texto = limpa(iso(bruto.split(MARCA).join('__')));
+    var html = partes.map(function (p, i) {
+      var h = escHtml(p.texto).split(MARCA).join('<span class="vazio">__</span>');
+      return (i ? p.antes : '') + (p.alterado ? '<mark class="alt">' + h + '</mark>' : '<span>' + h + '</span>');
+    }).join('');
+    return { texto: texto, html: html, efetivo: r.efetivo, ocultos: r.ocultos, trocados: r.trocados, partes: partes };
+  }
+
+  /* Modelo com "linhas" (exame físico): uma linha por item, "TÍTULO: texto". */
+  function gerarLinhas(partes, r) {
+    var texto = partes.map(function (p) {
+      return limpa(iso(((p.titulo ? p.titulo + ': ' : '') + p.texto).split(MARCA).join('__')));
+    }).join('\n');
     var html = partes.map(function (p) {
       var h = escHtml(p.texto).split(MARCA).join('<span class="vazio">__</span>');
-      return p.alterado ? '<mark class="alt">' + h + '</mark>' : '<span>' + h + '</span>';
-    }).join(' ');
+      h = p.alterado ? '<mark class="alt">' + h + '</mark>' : '<span>' + h + '</span>';
+      return '<div class="linha">' + (p.titulo ? escHtml(p.titulo) + ': ' : '') + h + '</div>';
+    }).join('');
     return { texto: texto, html: html, efetivo: r.efetivo, ocultos: r.ocultos, trocados: r.trocados, partes: partes };
   }
 
@@ -353,10 +488,14 @@
     diaDesde: diaDesde,
     entradas: entradas,
     estadoVazio: estadoVazio,
+    estadoInicial: estadoInicial,
+    chaveCampo: chaveCampo,
+    acharEscolha: acharEscolha,
     padraoDe: padraoDe,
     selDe: selDe,
     marcado: marcado,
     itemPadrao: itemPadrao,
+    grupoVisivel: grupoVisivel,
     textoItem: textoItem,
     regraValida: regraValida,
     acharItem: acharItem,
